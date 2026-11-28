@@ -1733,6 +1733,7 @@ void Renderer::Impl::ImageMemory(const VkMemoryRequirements& r, Tex& t, bool las
                 if (lo + n > at + r.size) b.free.emplace(at + r.size, lo + n - at - r.size);
                 image_free[lasting] -= r.size, t.mem = b.mem, t.mem_offset = at, t.mem_size = r.size;
                 t.host = !(mem.memoryTypes[b.type].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+                image_bytes[t.host] += r.size, image_made[t.host] += r.size;
                 return;
             }
         }
@@ -1742,10 +1743,15 @@ void Renderer::Impl::ImageMemory(const VkMemoryRequirements& r, Tex& t, bool las
     if (t.mem)
         t.alloc_size = r.size, dedicated_images += r.size,
         t.host = chosen != ~0u && !(mem.memoryTypes[chosen].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (t.mem) image_bytes[t.host] += r.size, image_made[t.host] += r.size;
 }
 
 void Renderer::Impl::FreeImage(const Tex& t) {
     vkDestroyImageView(dev, t.view, nullptr), vkDestroyImage(dev, t.img, nullptr);
+    if (t.mem) {
+        const u64 n = t.mem_size ? t.mem_size : t.alloc_size;
+        image_bytes[t.host] -= n, image_freed[t.host] += n;
+    }
     if (!t.mem_size) return dedicated_images -= t.alloc_size, vkFreeMemory(dev, t.mem, nullptr);
     VkDeviceMemory empty = VK_NULL_HANDLE;
     {
@@ -1825,11 +1831,14 @@ u32 Renderer::Impl::Bindless(u32 binding, VkImageView view, VkSampler smp) {
 
 // Guest textures unused for more than `age` frames: bindless elements freed (no frame samples them), views and images
 // destroyed by Reap once the frame being recorded has retired (it and the frame in flight may still copy from them).
-// `vram_only` (VRAM pressure): those in system memory stay; evicting them frees no VRAM, and their next use uploads them
-// again through the mirror, whose pages then take VRAM.
+// `vram_only` (VRAM pressure): those in system memory stay while they may still be used (evicting them frees no VRAM, and
+// their next use uploads them again through the mirror, whose pages then take VRAM), up to kHostKeep frames unused: under
+// pressure that lasts (MSAA 4x at 1440p on 2 GB, 90 minutes over the budget) they otherwise piled up, 3255 textures held.
 void Renderer::Impl::EvictTextures(u32 age, bool defer_elements, bool vram_only) {
+    constexpr u32 kHostKeep = 1800;  // about 30 to 60 seconds
     const auto old = [&](const GuestTex& g) {
-        return g.checked == ~0u || (frame - g.checked > age && !(vram_only && g.t.host)) || std::binary_search(doomed.begin(), doomed.end(), &g);
+        return g.checked == ~0u || (frame - g.checked > age && !(vram_only && g.t.host && frame - g.checked <= kHostKeep)) ||
+               std::binary_search(doomed.begin(), doomed.end(), &g);
     };
     std::vector<const GuestTex*> gone;
     for (auto& [h, g] : textures)

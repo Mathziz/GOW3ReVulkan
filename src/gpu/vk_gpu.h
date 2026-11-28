@@ -83,6 +83,9 @@ struct Stats {
     // and the guest textures held.
     float vram_mb[8] = {};
     std::uint32_t vram_textures = 0;
+    // Debug: image memory in VRAM and in system memory (MB), and the MB allocated and freed in each since the start.
+    float image_mb[2] = {};
+    double image_made_mb[2] = {}, image_freed_mb[2] = {};
     // Programs compiled since the last Submit (frame recorder) and what made each a new variant, against its program's
     // last one. changed: 1 first variant, 2 code, 4 fetch shader, 8 RSRC1, 16 RSRC2, 32 rect list, 64 slot count, 128 the
     // spec of slot `slot` (`was` -> `now`: dim | class << 4 | unnormalized << 8 | degamma << 9 | srgb << 10 | vfmt << 11 |
