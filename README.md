@@ -1,12 +1,12 @@
-<h1 align="center">GOW3rehooked · Vulkan -8 and suport for older GPUS 
+<h1 align="center">GOW3rehooked · Vulkan -8 fix and support for older GPUs
 </h1>
 
 <p align="center"><b>God of War III Remastered on PC, tuned for older and 2 GB graphics cards.</b><br>
 Runs on a GeForce GTX 750 Ti, with an anti-aliasing mode made for this game.</p>
 
 <p align="center">
-  <a href="https://github.com/Mathziz/GOW3rehooked/releases/latest"><img src="https://img.shields.io/github/v/release/Mathziz/GOW3rehooked?label=latest&color=b31b1b" alt="Latest release"></a>
-  <a href="https://github.com/Mathziz/GOW3rehooked/releases"><img src="https://img.shields.io/github/downloads/Mathziz/GOW3rehooked/total?color=444" alt="Downloads"></a>
+  <a href="https://github.com/Mathziz/GOW3ReVulkan/releases/latest"><img src="https://img.shields.io/github/v/release/Mathziz/GOW3ReVulkan?label=latest&color=b31b1b" alt="Latest release"></a>
+  <a href="https://github.com/Mathziz/GOW3ReVulkan/releases"><img src="https://img.shields.io/github/downloads/Mathziz/GOW3ReVulkan/total?color=444" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux-444" alt="Windows 10/11 and Linux">
   <a href="licenses/GPL-2.0-or-later.txt"><img src="https://img.shields.io/badge/license-GPL--2.0--or--later-444" alt="License: GPL-2.0-or-later"></a>
 </p>
@@ -31,7 +31,7 @@ Runs on a GeForce GTX 750 Ti, with an anti-aliasing mode made for this game.</p>
 > **No game files are included.** You need your own copy of God of War III Remastered, European (CUSA01715) or American (CUSA01623) release, updated to version 1.02.
 
 <p align="center">
-  <a href="https://github.com/Mathziz/GOW3rehooked/releases/latest">
+  <a href="https://github.com/Mathziz/GOW3ReVulkan/releases/latest">
     <img src="assets/download-button.svg" alt="Download latest release" width="286" height="58">
   </a>
 </p>
@@ -40,7 +40,7 @@ Runs on a GeForce GTX 750 Ti, with an anti-aliasing mode made for this game.</p>
 
 ## Quick start
 
-1. **Download** the ZIP for your system from [Releases](https://github.com/Mathziz/GOW3rehooked/releases/latest): `…-Windows-x86_64.zip` or `…-Linux-x86_64.zip`.
+1. **Download** the ZIP for your system from [Releases](https://github.com/Mathziz/GOW3ReVulkan/releases/latest): `…-Windows-x86_64.zip` or `…-Linux-x86_64.zip`.
 2. **Extract it into the game folder**, next to `eboot.bin`, and let it replace the files.
 3. **Run** `gow3.exe` on Windows or `./gow3.AppImage` on Linux. The first launches prepare the shaders behind a progress screen; after that the game starts fast.
 4. **Pick your settings** under **Rehooked** in the title menu. The table below has a good starting point.
@@ -97,7 +97,7 @@ Please update your graphics driver. The renderer needs Vulkan 1.3 with depth cli
 
 ### Windows
 
-1. Download `…-Windows-x86_64.zip` from [Releases](https://github.com/Mathziz/GOW3rehooked/releases/latest).
+1. Download `…-Windows-x86_64.zip` from [Releases](https://github.com/Mathziz/GOW3ReVulkan/releases/latest).
 2. Extract it into the game folder, next to `eboot.bin`:
 
    ```text
@@ -116,7 +116,7 @@ Please update your graphics driver. The renderer needs Vulkan 1.3 with depth cli
 
 ### Linux
 
-1. Download `…-Linux-x86_64.zip` from [Releases](https://github.com/Mathziz/GOW3rehooked/releases/latest).
+1. Download `…-Linux-x86_64.zip` from [Releases](https://github.com/Mathziz/GOW3ReVulkan/releases/latest).
 2. Extract it into the game folder, next to `eboot.bin`.
 3. Run `./gow3.AppImage`. If your extractor dropped the executable bits, run `chmod +x gow3*.AppImage` first. On systems without FUSE, run `APPIMAGE_EXTRACT_AND_RUN=1 ./gow3.AppImage`.
 
@@ -254,7 +254,7 @@ The Rehooked menus follow the game's text language, set in the game's Options me
 
 ## Reporting bugs
 
-Open an issue on the [Issues](https://github.com/Mathziz/GOW3rehooked/issues) page with `gow3.log`. A debug dump makes the problem much easier to fix:
+Open an issue on the [Issues](https://github.com/Mathziz/GOW3ReVulkan/issues) page with `gow3.log`. A debug dump makes the problem much easier to fix:
 
 1. Start the game with `gow3_debug.cmd` on Windows, or `gow3_debug.AppImage` on Linux. It runs slower with diagnostics on.
 2. Reproduce the problem. If it is visual, press **F9** while it is on screen and wait for **DEBUG DUMP SAVED** in the bottom-left corner.
