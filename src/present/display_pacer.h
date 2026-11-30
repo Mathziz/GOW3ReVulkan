@@ -50,20 +50,6 @@ public:
 
     void Reset();
 
-    [[nodiscard]] bool IsLocked() const {
-        return locked;
-    }
-
-    /// Measured refresh period of the display.
-    [[nodiscard]] s64 DisplayPeriod() const {
-        return display_period_ns;
-    }
-
-    /// Time a frame should be latched before the scanout that shows it.
-    [[nodiscard]] s64 Lead() const {
-        return target_ns;
-    }
-
     /// Returns the counters gathered since the previous call and clears them.
     [[nodiscard]] Stats TakeStats();
 
