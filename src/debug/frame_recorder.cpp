@@ -9,11 +9,21 @@
 #include <utility>
 #include <vector>
 #include "debug/cpu_probe.h"
+#include "debug/debug.h"
 #include "debug/dump_archive.h"
 #include "orbis/core/tls.h"
 #include "debug/video_trace.h"
 #include "gpu/gpu_thread.h"
 #include "main/host.h"
+
+namespace Gow3 {
+// Host call wrappers carry the function in their signature: "...HostCallWrapperImpl<&Ns::func>::wrap(...)".
+std::string_view HostCallName(std::string_view what) {
+    if (const auto b = what.find("<&"), e = what.find(">::wrap"); b != what.npos && e != what.npos && e > b)
+        return what.substr(b + 2, e - b - 2);
+    return what;
+}
+} // namespace Gow3
 
 namespace Gow3::Recorder {
 namespace {

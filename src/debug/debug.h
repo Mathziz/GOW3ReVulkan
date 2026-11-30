@@ -60,8 +60,4 @@ struct FaultTimer {
 };
 // The function inside a host call wrapper's signature (HOST_CALL), or the text itself.
 std::string_view HostCallName(std::string_view signature);
-// Debug: records an event begun at `start` once it lasted `threshold_ms`; `what` must outlive the report.
-void Spike(const char* what, std::chrono::steady_clock::time_point start, double threshold_ms, std::uint64_t detail = 0);
-// Spikes recorded since the last call, by start time relative to `since`; empty when none.
-std::string TakeSpikes(std::chrono::steady_clock::time_point since);
 } // namespace Gow3
