@@ -2,7 +2,6 @@
 !/.github/
 !/assets/
 !/licenses/
-!/patches/
 !/src/
 !/tools/
 !/.gitattributes
@@ -13,9 +12,10 @@
 !/build-fast.ps1
 !/build-fast.sh
 !/debug.ps1
+!/CLAUDE.md
+!/HISTORY.md
 /audio.md
 /src/patches/reference/
-/patches/**/*.xml
 __pycache__/
 /tools/local/
 /tools/**/*.exe
@@ -25,23 +25,10 @@ __pycache__/
 /tools/spvcmp/out/
 /tools/**/*.tmp
 
-!/CLAUDE.md
-!/HISTORY.md
-
 *.bin
 *.elf
 *.prx
 *.pkg
 CUSA01623/
-
-*.bin
-*.elf
-*.prx
-*.pkg
-CUSA01623/
-
-*.bin
-*.elf
-*.prx
-*.pkg
-CUSA01623/
+!/assets/shader_cache/
+!/assets/shader_cache/*.bin
