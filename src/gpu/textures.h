@@ -106,12 +106,6 @@ enum class NumberFormat : u32 {
     Ubscaled = 13,
 };
 
-enum class NumberClass : u8 {
-    Float = 0,
-    Sint = 1,
-    Uint = 2,
-};
-
 enum class CompSwizzle : u8 {
     Zero = 0,
     One = 1,
@@ -119,18 +113,6 @@ enum class CompSwizzle : u8 {
     Green = 5,
     Blue = 6,
     Alpha = 7,
-};
-
-enum class NumberConversion : u32 {
-    None = 0,
-    UintToUscaled = 1,
-    SintToSscaled = 2,
-    UnormToUbnorm = 3,
-    Sint8ToSnormNz = 4,
-    Sint16ToSnormNz = 5,
-    Uint32ToUnorm = 6,
-    SrgbToNorm = 7,
-    Sint32ToSnormNz = 8,
 };
 
 union CompMapping {
@@ -164,15 +146,6 @@ union CompMapping {
         return swizzled_mask;
     }
 
-    [[nodiscard]] CompMapping Inverse() const {
-        CompMapping result{};
-        InverseSingle(result.r, CompSwizzle::Red);
-        InverseSingle(result.g, CompSwizzle::Green);
-        InverseSingle(result.b, CompSwizzle::Blue);
-        InverseSingle(result.a, CompSwizzle::Alpha);
-        return result;
-    }
-
     [[nodiscard]] u32 Map(u32 comp) const {
         const u32 swizzled_comp = u32(array[comp]);
         constexpr u32 min_comp = u32(AmdGpu::CompSwizzle::Red);
@@ -197,20 +170,6 @@ private:
             return data[3];
         default:
             UNREACHABLE();
-        }
-    }
-
-    void InverseSingle(CompSwizzle& dst, const CompSwizzle target) const {
-        if (r == target) {
-            dst = CompSwizzle::Red;
-        } else if (g == target) {
-            dst = CompSwizzle::Green;
-        } else if (b == target) {
-            dst = CompSwizzle::Blue;
-        } else if (a == target) {
-            dst = CompSwizzle::Alpha;
-        } else {
-            dst = CompSwizzle::Zero;
         }
     }
 };
@@ -339,87 +298,8 @@ constexpr CompMapping RemapSwizzle(const DataFormat format, const CompMapping sw
     }
 }
 
-constexpr NumberConversion MapNumberConversion(const NumberFormat num_fmt,
-                                               const DataFormat data_fmt) {
-    switch (num_fmt) {
-    case NumberFormat::Unorm: {
-        switch (data_fmt) {
-        case DataFormat::Format32:
-        case DataFormat::Format32_32:
-        case DataFormat::Format32_32_32:
-        case DataFormat::Format32_32_32_32:
-            return NumberConversion::Uint32ToUnorm;
-        default:
-            return NumberConversion::None;
-        }
-    }
-    case NumberFormat::Srgb:
-        switch (data_fmt) {
-        case DataFormat::FormatBc4:
-        case DataFormat::FormatBc5:
-            // BC4/BC5 have no sRGB variant; no conversion needed (treated as Unorm).
-            return NumberConversion::None;
-        case DataFormat::FormatBc6:
-            return NumberConversion::SrgbToNorm;
-        default:
-            return NumberConversion::None;
-        }
-    case NumberFormat::Uscaled:
-        return NumberConversion::UintToUscaled;
-    case NumberFormat::Sscaled:
-        return NumberConversion::SintToSscaled;
-    case NumberFormat::Ubnorm:
-        return NumberConversion::UnormToUbnorm;
-    case NumberFormat::SnormNz: {
-        switch (data_fmt) {
-        case DataFormat::Format8:
-        case DataFormat::Format8_8:
-        case DataFormat::Format8_8_8_8:
-            return NumberConversion::Sint8ToSnormNz;
-        case DataFormat::Format16:
-        case DataFormat::Format16_16:
-        case DataFormat::Format16_16_16_16:
-            return NumberConversion::Sint16ToSnormNz;
-        case DataFormat::Format32:
-        case DataFormat::Format32_32:
-        case DataFormat::Format32_32_32:
-        case DataFormat::Format32_32_32_32:
-            return NumberConversion::Sint32ToSnormNz;
-        default:
-            UNREACHABLE_MSG("data_fmt = {}", u32(data_fmt));
-        }
-    }
-    default:
-        return NumberConversion::None;
-    }
-}
-
-constexpr NumberClass GetNumberClass(const NumberFormat nfmt) {
-    switch (nfmt) {
-    case NumberFormat::Sint:
-        return NumberClass::Sint;
-    case NumberFormat::Uint:
-        return NumberClass::Uint;
-    default:
-        return NumberClass::Float;
-    }
-}
-
-constexpr bool IsRgb(CompSwizzle swizzle) {
-    return swizzle == CompSwizzle::Red || swizzle == CompSwizzle::Green ||
-           swizzle == CompSwizzle::Blue;
-}
-
-constexpr bool IsInteger(const NumberFormat nfmt) {
-    return nfmt == NumberFormat::Sint || nfmt == NumberFormat::Uint;
-}
-
 constexpr bool IsBlockCoded(DataFormat format) {
     return format >= DataFormat::FormatBc1 && format <= DataFormat::FormatBc7;
-}
-
-constexpr bool IsFmask(DataFormat format) {
-    return format >= DataFormat::FormatFmask8_S2_F1 && format <= DataFormat::FormatFmask64_S16_F8;
 }
 
 std::string_view NameOf(DataFormat fmt);
