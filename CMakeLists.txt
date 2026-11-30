@@ -46,10 +46,10 @@ add_subdirectory(src/externals)
 # The game runtime: main (launcher, bootstrap, game icon), orbis (emulated PS4: core and HLE libraries), gpu (Vulkan
 # renderer and shaders), present (window, swapchain, scalers), ui (ImGui screens), input, patches (EBOOT patches and hooks)
 # and debug (the diagnostics that GOW3_DEBUG turns on). The GPU thread (gpu/gpu_thread.cpp) draws each submit with the Vulkan renderer (vk_gpu.cpp), then applies its fences
-# and memory writes. patches/reference holds the former engine hooks (gnm_hooks.cpp) for reference; it is not built.
+# and memory writes.
 file(GLOB_RECURSE gow3_sources CONFIGURE_DEPENDS ${SRC}/main/*.cpp ${SRC}/orbis/*.cpp ${SRC}/gpu/*.cpp ${SRC}/present/*.cpp
      ${SRC}/ui/*.cpp ${SRC}/input/*.cpp ${SRC}/patches/*.cpp ${SRC}/debug/*.cpp)
-list(FILTER gow3_sources EXCLUDE REGEX "/src/(patches/reference|gpu/shaders/legacy)/|/src/main/gow3_debug\\.cpp$")
+list(FILTER gow3_sources EXCLUDE REGEX "/src/main/gow3_debug\\.cpp$")
 if(NOT WIN32 OR GOW3_RELEASE_TAG OR CMAKE_BUILD_TYPE STREQUAL "Release")
     list(FILTER gow3_sources EXCLUDE REGEX "/src/main/exe_icon\\.cpp$")
 else()

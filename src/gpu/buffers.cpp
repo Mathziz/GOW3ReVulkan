@@ -484,10 +484,12 @@ void Renderer::Impl::RestagePage(u64 i) {
     restaged_pages.fetch_add(1, std::memory_order_relaxed);
 }
 
-// Mirror pages unused for a while give their memory back while video memory is near or over its budget (see page_used).
-// Texture sources (class 1) go 120 frames after their last upload within an eighth of the budget, 16 over it; the rest after
-// 900 and 120. At most 256 pages (16 MB) a frame. GPU writes (their bytes are only in the mirror) and pages offered every frame
-// or waiting for their copy stay. A dropped page keeps its tracking (see `dropped`), and a chunk left empty is freed.
+// Mirror pages unused for a while give their memory back while video memory is near (within an eighth of a heap) or over its
+// budget (see page_used), read every 4 frames and the frame after a new chunk. Near it, other pages go after 240 idle frames
+// and texture sources (class 1) 16 after their upload, at most 1024 pages a frame; over it, after 8 and 4, at most 4096.
+// Pages of a chunk a quarter full or less, and pages draws read in a texture chunk, go after 4. GPU writes (their bytes are
+// only in the mirror) stay pinned for good; pages offered every frame or waiting for their copy are looked at again later.
+// A dropped page keeps its tracking (see `dropped`), and a chunk left empty goes back to the driver 4 frames later.
 void Renderer::Impl::Reclaim() {
     if (!page_used) return;
     std::scoped_lock bind(bind_lock);
