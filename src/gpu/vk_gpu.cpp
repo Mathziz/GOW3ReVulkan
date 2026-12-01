@@ -1389,7 +1389,8 @@ VkCommandBuffer Renderer::Impl::Secondary(u32 rec) {
 
 // Takes the parallel blocks not yet taken, any order: each from its registers, seeing the GPU writes before its cut.
 void Renderer::Impl::RecordBlocks(u32 rec) {
-    std::unordered_map<const GuestTex*, u64> synced;
+    static thread_local std::unordered_map<const GuestTex*, u64> synced;  // per recording thread, its buckets kept
+    synced.clear();
     in_worker = true, synced_here = &synced;
     for (size_t k; (k = next_block++) < blocks.size();) {
         Block& b = blocks[k];
@@ -1557,7 +1558,8 @@ void Renderer::Submit(std::span<const Segment> chain, const CpuRead& cpu, std::s
     r.orb_hash_cache.clear();
     // The deferred spans out to whole pages (the game's arenas are 128-byte aligned), merged where they meet, as far as the
     // recording threads' bitmaps reach (any other span is staged whole after recording).
-    std::vector<std::pair<u64, u64>> spans;
+    std::vector<std::pair<u64, u64>>& spans = r.submit_spans;
+    spans.clear();
     for (auto [lo, hi] : deferred) spans.push_back({lo & ~0xFFFull, (hi + 0xFFF) & ~0xFFFull});
     std::sort(spans.begin(), spans.end());
     r.deferred_n = 0;
@@ -1766,15 +1768,16 @@ void Renderer::Submit(std::span<const Segment> chain, const CpuRead& cpu, std::s
         if (r.query_open) r.Query(8);
         if (!r.blocks.empty() && r.blocks.back().serial) end_serial();
         temp_walked = DiagNow();
-        const auto regs = std::make_unique<Impl::Regs>();  // the walk's registers carry over to the next frame
-        Impl::SaveRegs(*regs);
+        if (!r.walk_regs) r.walk_regs = std::make_unique<Impl::Regs>();
+        Impl::Regs& regs = *r.walk_regs;  // the walk's registers carry over to the next frame
+        Impl::SaveRegs(regs);
         r.next_block = 0;
         Gow3::CpuProbe::BlocksBegin();  // TEMP
         frame_phase.store("recording draws", std::memory_order_relaxed);
         r.Parallel([&](u32 k) { r.RecordBlocks(k); });
         Gow3::CpuProbe::BlocksEnd();
         temp_recorded = DiagNow();
-        Impl::LoadRegs(*regs);
+        Impl::LoadRegs(regs);
         r.last_cost.clear(), r.last_total = 0;
         for (auto& b : r.blocks)
             if (!b.serial && b.draws) r.last_cost.push_back({b.first, b.us / b.draws}), r.last_total += b.us;
@@ -1786,7 +1789,8 @@ void Renderer::Submit(std::span<const Segment> chain, const CpuRead& cpu, std::s
         const Impl::Block* left_open = nullptr;
         // Lazy pass ends: targets written / sampled since the primary's last full barrier, blocks included; written before a
         // barrier that left the vertex stages out, since the last one that did not.
-        std::vector<VkImage> pend_w, pend_r, pend_wv;
+        std::vector<VkImage>&pend_w = r.pend_w, &pend_r = r.pend_r, &pend_wv = r.pend_wv;
+        pend_w.clear(), pend_r.clear(), pend_wv.clear();
         // Mid-frame uploads the blocks left (Resync): once per image and version, before the first block that needs it.
         std::unordered_map<Impl::GuestTex*, u64> uploaded;
         static std::vector<Impl::GuestTex*> up;  // Upload empties it

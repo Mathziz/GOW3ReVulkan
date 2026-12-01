@@ -1205,6 +1205,10 @@ struct Renderer::Impl {
     struct BlockRegs : RegsBase {
         u32 ps[20], vs[20], prim;
     };
+    // Renderer::Submit's per-frame scratch (GPU thread): deferred spans, the walk's saved registers, the lazy pass-end sets.
+    std::vector<std::pair<u64, u64>> submit_spans;
+    std::unique_ptr<Regs> walk_regs;
+    std::vector<VkImage> pend_w, pend_r, pend_wv;
     static void SaveRegs(RegsBase& r) {
         std::copy_n(ctx, 0x400, r.ctx), std::copy_n(cb_extent, 8, r.cb_extent);
         r.db_extent = db_extent, r.index_size = index_size, r.instances = instances, r.index_base = index_base;
