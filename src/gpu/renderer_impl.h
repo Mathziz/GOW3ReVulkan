@@ -394,6 +394,11 @@ struct Renderer::Impl {
     using Span = std::pair<u64, u64>;
     std::vector<Span> lost;
     u32 lost_retry = 0, lost_delay = 1;
+    // Per-frame scratch of the GPU thread, cleared and refilled so their capacity stays: RestageLost swaps `lost` with
+    // lost_spare; Flush, RecordSend and Reclaim (under bind_lock) fill the others.
+    std::vector<Span> lost_spare, flush_missing;
+    std::vector<VkBufferCopy> flush_copies, send_copies;
+    std::vector<u64> reclaim_freed;
     std::function<void(u64, u64)> restage;  // live: GuestMemory::Restage (SetRestage)
     void Unstage(u64 lo, u64 hi);
     // Mirror pages give their memory back (GPUs with little VRAM, set up by SetupMirror). Pages bound once stayed bound: the

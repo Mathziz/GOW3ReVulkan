@@ -434,7 +434,9 @@ VkDeviceMemory Renderer::Impl::AllocateChunk(u64& size) {
 // keeps the backstop block, which every such page shares, so nothing may be written there (the callers skip those writes);
 // `missing` gets those pages, page-aligned and merged.
 bool Renderer::Impl::BindPages(u64 lo, u64 hi, std::vector<Span>* missing) {
-    std::vector<u64> restage;  // dropped pages bound here: their bytes are staged again (after the lock)
+    // Dropped pages bound here: their bytes are staged again (after the lock). Recording threads bind too: one per thread.
+    static thread_local std::vector<u64> restage;
+    restage.clear();
     bool all = true;
     {
         std::scoped_lock bind(bind_lock);
@@ -545,7 +547,8 @@ void Renderer::Impl::Reclaim() {
     // Pages the GPU wrote stay pinned for good. Unpinning them 600 frames after their last use froze every session 20 to 30 s
     // in (frames 1000 to 2000, under the budget, the GPU never finishing): some GPU writes reach those pages without going
     // through BindPages, so their use is not seen, and an unbound page took them.
-    std::vector<u64> freed;  // mirror page indices released this frame (ascending per pass)
+    std::vector<u64>& freed = reclaim_freed;  // mirror page indices released this frame (ascending per pass)
+    freed.clear();
     for (u64 n = 0; n < words && freed.size() < cap; ++n, reclaim_cursor = (reclaim_cursor + 1) % words) {
         for (u64 bits = bound[reclaim_cursor] & ~pinned[reclaim_cursor]; bits && freed.size() < cap; bits &= bits - 1) {
             const u64 i = reclaim_cursor * 64 + std::countr_zero(bits), p = i * page;
@@ -633,7 +636,7 @@ void Renderer::Impl::Unstage(u64 lo, u64 hi) {
 void Renderer::RestageLost() {
     Impl& r = *d;
     if (r.lost.empty() || r.frame < r.lost_retry) return;
-    std::vector<Impl::Span> spans;
+    std::vector<Impl::Span>& spans = r.lost_spare;  // empty: `lost` keeps its capacity in the swap
     spans.swap(r.lost);
     std::sort(spans.begin(), spans.end());
     size_t n = 0;
@@ -644,6 +647,7 @@ void Renderer::RestageLost() {
     for (auto [lo, hi] : spans)
         if (r.restage) r.restage(lo, hi);
     r.Note("guest memory the mirror had no video memory for offered again");
+    spans.clear();
     r.lost_retry = r.frame + r.lost_delay;
     r.lost_delay = std::min<u32>(r.lost_delay * 2, 32);
 }
@@ -707,7 +711,7 @@ const u8* Renderer::Impl::Stage(u64 addr, const u8* src, u64 n, u64* hash, bool 
 // render, so only a VRAM copy stays in front of this frame's draws. The later `copied` signal on that queue covers it.
 void Renderer::Impl::RecordSend(VkCommandBuffer c) {
     if (!use_stage_dev) return;
-    std::vector<VkBufferCopy> copies;
+    std::vector<VkBufferCopy>& copies = send_copies;
     auto send_span = [&](std::span<const Pending> src) {
         for (size_t i = 0, j; i < src.size(); i = j) {
             for (j = i; j < src.size() && src[j].chunk == src[i].chunk;) ++j;
@@ -744,8 +748,8 @@ void Renderer::Impl::Send() {
 // pages got no memory are not copied (they would land in the backstop block every such page reads): Unstage keeps them for
 // RestageLost, and until then those pages read zero.
 void Renderer::Impl::Flush(VkCommandBuffer c) {
-    std::vector<VkBufferCopy> copies;
-    std::vector<Span> missing;
+    std::vector<VkBufferCopy>& copies = flush_copies;
+    std::vector<Span>& missing = flush_missing;
     if (boom_on) boom_up[slot].clear();
     for (size_t i = 0; i < pending.size();) {
         const u32 chunk = pending[i].chunk;
@@ -1338,7 +1342,8 @@ void SetRegions(const std::vector<Range>& regions) {
 }
 
 u32 BeginFrame(Gpu::Renderer& renderer, const std::vector<Range>& offer) {
-    std::vector<u64> pages;
+    static std::vector<u64> pages;  // GPU thread; swapped with `dirty`, so both keep their capacity
+    pages.clear();
 #ifdef _WIN32
     {
         std::scoped_lock lock(dirty_lock);
