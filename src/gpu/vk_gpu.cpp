@@ -1295,7 +1295,8 @@ void Renderer::Impl::Dispatch(const u32* b, const CpuRead& cpu) {
     if (!Identify(Gcn::Stage::Compute, addr, &sh[0x240], cpu, sh[0x212], sh[0x213], false, prep))
         return stores.clear(), Count(stats.skipped), Note("dispatch without CS skipped");
     if (!stats.trace && prep.linear_copy && TryLinearCopyDispatch(b, cpu)) return;
-    std::vector<u32> table;
+    static thread_local std::vector<u32> table;  // recording threads dispatch too
+    table.clear();
     u64 unused = 0;
     dispatching = true;
     const ShaderRef cs = Shader(Gcn::Stage::Compute, addr, &sh[0x240], cpu, sh[0x212], sh[0x213], unused, false, table, 0, true);
@@ -1773,7 +1774,7 @@ void Renderer::Submit(std::span<const Segment> chain, const CpuRead& cpu, std::s
         r.cmd = r.primary;
         // As recorded serially: a block continuing the pass the block before left open gets the barrier between draws of
         // one pass, anything else the barrier of a pass end (blocks that recorded nothing pass it on).
-        std::vector<VkCommandBuffer> cbs;
+        static std::vector<VkCommandBuffer> cbs;  // GPU thread, like `up`; execute() leaves it empty
         auto execute = [&] { cbs.empty() ? void() : vkCmdExecuteCommands(r.primary, (u32)cbs.size(), cbs.data()), cbs.clear(); };
         const Impl::Block* left_open = nullptr;
         // Lazy pass ends: targets written / sampled since the primary's last full barrier, blocks included; written before a
@@ -1781,7 +1782,7 @@ void Renderer::Submit(std::span<const Segment> chain, const CpuRead& cpu, std::s
         std::vector<VkImage> pend_w, pend_r, pend_wv;
         // Mid-frame uploads the blocks left (Resync): once per image and version, before the first block that needs it.
         std::unordered_map<Impl::GuestTex*, u64> uploaded;
-        std::vector<Impl::GuestTex*> up;
+        static std::vector<Impl::GuestTex*> up;  // Upload empties it
         std::unordered_set<Impl::GuestTex*> vs_up;  // uploaded ones a vertex shader samples: their upload ends with a full barrier
         std::unordered_set<u64> materialized;       // lazy writes written back (by seq)
         for (auto& b : r.blocks) vs_up.insert(b.resync_vs.begin(), b.resync_vs.end()), b.resync_vs.clear();
@@ -1852,7 +1853,8 @@ void Renderer::Submit(std::span<const Segment> chain, const CpuRead& cpu, std::s
             for (u64* m : Impl::deferred_maps)
                 for (u64 k = 0; k < Impl::kDeferredWords; ++k) map[k] |= m[k], m[k] = 0;
         }
-        std::vector<WriteRange> ranges;
+        static std::vector<WriteRange> ranges;
+        ranges.clear();
         for (const Impl::Deferred& s : std::span(r.deferred, r.deferred_n))
             ranges.push_back({s.lo, reinterpret_cast<const void*>(s.lo), s.hi - s.lo, false, true, map.data() + s.word});
         for (auto [lo, hi] : deferred) {

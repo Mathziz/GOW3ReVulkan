@@ -336,7 +336,8 @@ void Render(Gpu::Renderer& r, const std::vector<std::pair<const u32*, u32>>& buf
     const auto temp_t1 = DiagNow();
     // The chain is the submitted command buffers: 011A2AA0 submits the segments in chain order, and the game's commands
     // hold no INDIRECT_BUFFER (the renderer notes one; Process still follows it).
-    std::vector<Gpu::Segment> chain(buffers.size());
+    static std::vector<Gpu::Segment> chain;  // GPU thread
+    chain.resize(buffers.size());
     for (size_t i = 0; i < buffers.size(); ++i) chain[i] = {buffers[i].first, buffers[i].second};
     GOW3_DIAG {
         rec.faults = faults;

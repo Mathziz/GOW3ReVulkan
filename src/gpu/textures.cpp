@@ -1840,7 +1840,8 @@ void Renderer::Impl::EvictTextures(u32 age, bool defer_elements, bool vram_only)
         return g.checked == ~0u || (frame - g.checked > age && !(vram_only && g.t.host && frame - g.checked <= kHostKeep)) ||
                std::binary_search(doomed.begin(), doomed.end(), &g);
     };
-    std::vector<const GuestTex*> gone;
+    static thread_local std::vector<const GuestTex*> gone;  // Bindless may evict on a recording thread
+    gone.clear();
     for (auto& [h, g] : textures)
         if (old(g)) gone.push_back(&g);
     std::sort(gone.begin(), gone.end());
@@ -2514,7 +2515,8 @@ void Renderer::Impl::Resync(GuestTex& g) {
                     Materialize(cmd, x, learn(x));
                 }
             TextureNeedsMirror(g.base, g.base + g.size);
-            std::vector<GuestTex*> one{&g};
+            static thread_local std::vector<GuestTex*> one;  // Upload empties it
+            one.assign(1, &g);
             Upload(cmd, one, nullptr, 0, table_ps);
             synced = write_seq;
             return;
@@ -2774,7 +2776,9 @@ void Renderer::Impl::Upload(VkCommandBuffer c, std::vector<GuestTex*>& list, Buf
         u64 info;      // TilingInfo offset in the tables
         bool direct;   // detiled directly into g->t.img via DETILE_TO_IMAGE
     };
-    std::vector<Job> jobs;
+    // Scratch per thread (recording threads upload through Resync), kept between calls.
+    static thread_local std::vector<Job> jobs;
+    jobs.clear();
     u64 need = 0;
     const bool prologue = &list == &uploads;
     for (GuestTex* g : list) {
@@ -2836,7 +2840,8 @@ void Renderer::Impl::Upload(VkCommandBuffer c, std::vector<GuestTex*>& list, Buf
         if (!dst_buf) Note("texture upload buffer allocation failed");
     }
     bool detiled_buf = false;
-    std::vector<VkBufferCopy> linear;  // linear textures into `dst_buf`
+    static thread_local std::vector<VkBufferCopy> linear;  // linear textures into `dst_buf`
+    linear.clear();
     for (auto& j : jobs) {
         if (j.scratch == ~0ull && !j.direct) continue;
         if (j.scratch != ~0ull && !dst_buf) {
@@ -2881,8 +2886,8 @@ void Renderer::Impl::Upload(VkCommandBuffer c, std::vector<GuestTex*>& list, Buf
         if (j.direct) continue;
         if (j.scratch != ~0ull && !dst_buf) continue;
         GuestTex& g = *j.g;
-        std::vector<VkBufferImageCopy> regions;
-        regions.reserve(g.img_levels);
+        static thread_local std::vector<VkBufferImageCopy> regions;
+        regions.clear();
         for (u32 m = 0; m < g.img_levels; ++m)
             regions.push_back({(j.scratch == ~0ull ? g.base : dst_base + j.scratch) + g.mips[m].offset, g.mips[m].pitch, g.mips[m].height,
                                {VK_IMAGE_ASPECT_COLOR_BIT, m, 0, g.layers},
@@ -2951,7 +2956,8 @@ void Renderer::Impl::ImageToMirror(VkCommandBuffer c, VkImage img, VkBufferImage
     bc.bufferOffset = tmp.offset;
     vkCmdCopyImageToBuffer(c, img, VK_IMAGE_LAYOUT_GENERAL, tmp.buf, 1, &bc);
     StageBarrier(c, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-    std::vector<VkBufferCopy> r;
+    static thread_local std::vector<VkBufferCopy> r;
+    r.clear();
     for (u32 s = 0; s < slices; ++s) {
         const u64 at = (u64)s * height * pitch;
         if (row == pitch) r.push_back({tmp.offset + at, to + at, (rows - 1) * pitch + row});
@@ -3221,11 +3227,11 @@ bool Renderer::Impl::TryLinearCopyDispatch(const u32* b, const CpuRead& cpu) {
     if (!BindPages(src_lo, src_hi) || !BindPages(dst_lo, dst_hi)) return false;  // no VRAM for them: the program's own way
     EndRendering();
     Barrier(cmd);
-    std::vector<VkBufferCopy> regions;
+    static thread_local std::vector<VkBufferCopy> regions;
+    regions.clear();
     if (contiguous) {
         regions.push_back({src_lo, dst_lo, copy_bytes});
     } else {
-        regions.reserve(copy_h);
         for (u32 y = 0; y < copy_h; ++y) regions.push_back({src_lo + (u64)y * src_stride, dst_lo + (u64)y * dst_stride, row_bytes});
     }
     vkCmdCopyBuffer(cmd, mirror, mirror, (u32)regions.size(), regions.data());
