@@ -572,15 +572,13 @@ void Renderer::Impl::Reclaim() {
                     if (len > 1 && droppable(p0 + k * page, p0 + (k + 1) * page)) take |= 1ull << (first + k);
                     else page_used[i0 + k].store(frame, std::memory_order_relaxed);
             }
+            const u64 taken = take;
             for (; take; take &= take - 1) {
                 const u64 i = word * 64 + std::countr_zero(take), p = i * page;
                 const u32 slot = page_slot[i], c = slot >> 16, cls = chunk_class[c];
                 for (u64 a = p; a < p + page && a >> 12 < kPieces; a += 0x1000) written[a >> 12] = 0;  // staged again in full
-                InvalidateBlocks(p, page);
                 unbinds[p] = pending_binds.size();
                 pending_binds.push_back({p, page, backstop, backstop ? p % backstop_size : 0, 0});  // the backstop, or none (residency)
-                bound[i / 64] &= ~(1ull << i % 64);
-                dropped[i / 64].fetch_or(1ull << i % 64, std::memory_order_release);
                 freed.push_back(i), reclaimed_texture_pages += cls;
                 if (--chunk_live[c] == 0 && c != fill[0] && c != fill[1]) {  // emptied (not a chunk still being filled): back to the driver
                     dying_chunks.push_back({frame, chunks[c]}), chunks[c] = VK_NULL_HANDLE;
@@ -590,6 +588,14 @@ void Renderer::Impl::Reclaim() {
                     chunk_free[c].push_back(u16(slot & 0xFFFF)), ++free_count[cls];
                 }
             }
+            // Per contiguous stretch and per word, after the run's pages are unbound and their bytes forgotten.
+            for (u64 t = taken; t;) {
+                const u32 a = u32(std::countr_zero(t)), n = u32(std::countr_one(t >> a));
+                InvalidateBlocks((word * 64 + a) * page, u64(n) * page);
+                t &= ~(n == 64 ? ~0ull : ((1ull << n) - 1) << a);
+            }
+            bound[word] &= ~taken;
+            if (taken) dropped[word].fetch_or(taken, std::memory_order_release);
         }
     }
     if (freed.empty()) return;
