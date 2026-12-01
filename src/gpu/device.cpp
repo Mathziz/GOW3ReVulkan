@@ -389,6 +389,7 @@ DroppedFeatures DropUnsupportedFeatures(VkPhysicalDevice pd, VkPhysicalDeviceFea
     KEEP(f, hf, geometryShader, false);
     KEEP(f, hf, sparseBinding, false);
     KEEP(f, hf, sparseResidencyBuffer, true);  // the guest mirror then keeps every page bound (SetupMirror)
+    KEEP(f, hf, sparseResidencyAliased, true);  // the mirror's shared backstop block, coherent (SetupMirror)
     KEEP(f, hf, shaderInt64, false);
     KEEP(f, hf, independentBlend, false);
     KEEP(f, hf, dualSrcBlend, false);
@@ -440,6 +441,7 @@ DroppedFeatures DropUnsupportedFeatures(VkPhysicalDevice pd, VkPhysicalDeviceFea
     caps.sampler_mirror_clamp = f12.samplerMirrorClampToEdge;
     caps.occlusion_query_precise = f.occlusionQueryPrecise;
     caps.sparse_residency_buffer = f.sparseResidencyBuffer;
+    caps.sparse_residency_aliased = f.sparseResidencyAliased;
     caps.pipeline_statistics_query = f.pipelineStatisticsQuery;
     return dropped;
 }
@@ -586,7 +588,7 @@ VkResult CreateDevice(VkPhysicalDevice pd, u32 family, std::span<const char* con
     VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f11};
     auto& f = f2.features;
     f.shaderInt16 = VK_TRUE;
-    f.geometryShader = f.sparseBinding = f.sparseResidencyBuffer = f.shaderInt64 = f.independentBlend = f.dualSrcBlend = VK_TRUE;
+    f.geometryShader = f.sparseBinding = f.sparseResidencyBuffer = f.sparseResidencyAliased = f.shaderInt64 = f.independentBlend = f.dualSrcBlend = VK_TRUE;
     f.samplerAnisotropy = f.imageCubeArray = f.fragmentStoresAndAtomics = f.vertexPipelineStoresAndAtomics = f.depthClamp = VK_TRUE;
     f.depthBounds = dc.depth_bounds ? VK_TRUE : VK_FALSE;
     f.shaderStorageImageReadWithoutFormat = dc.storage_image_read_without_format ? VK_TRUE : VK_FALSE;

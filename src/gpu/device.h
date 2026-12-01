@@ -64,6 +64,9 @@ struct DeviceFeatures {
     // Partly bound sparse buffers (the guest mirror). Without it (first-generation Maxwell, a GeForce GTX 750 Ti) the mirror
     // keeps every page bound: the pages the game has not given memory yet share one zeroed block (SetupMirror).
     bool sparse_residency_buffer = true;
+    // Sparse memory bound to several places at once with coherent access (SPARSE_ALIASED). Without it the mirror's shared
+    // backstop block is still bound to every page without memory, which only relies on reading zero from it.
+    bool sparse_residency_aliased = true;
 };
 const DeviceFeatures& Features();
 // Vulkan 1.3 device with every feature and extension the renderer uses (minus the features `pd` lacks, which are logged), plus

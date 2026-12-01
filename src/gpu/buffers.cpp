@@ -194,8 +194,12 @@ void Renderer::Impl::FreeBuffer(Buffer& b) {
 // space at once gets 16 GB (RADV on GFX8 with 16 GB of RAM: the kernel's 64 GB VM, half of it kept for sparse buffers,
 // issue #35). Guest memory above the mirror is not uploaded, bound or drawn from.
 bool Renderer::Impl::SetupMirror(std::string& error) {
-    VkBufferCreateInfo mci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT,
-                           kMirrorMax,
+    // RESIDENCY and ALIASED only where the device enabled them (VkBufferCreateInfo flags VUIDs). Without
+    // residency every page stays bound (the backstop block below); without aliasing that shared block is only read as zero.
+    const bool residency = ::Gpu::Features().sparse_residency_buffer, aliased = ::Gpu::Features().sparse_residency_aliased;
+    const VkBufferCreateFlags sparse = VK_BUFFER_CREATE_SPARSE_BINDING_BIT | (residency ? VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT : 0) |
+                                       (aliased && !residency ? VK_BUFFER_CREATE_SPARSE_ALIASED_BIT : 0);
+    VkBufferCreateInfo mci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, sparse, kMirrorMax,
                            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                                VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT};
     const u32 both[]{family, copy_family};  // the copy engine uploads it
@@ -217,7 +221,7 @@ bool Renderer::Impl::SetupMirror(std::string& error) {
     bound.assign(mirror_size / page / 64 + 1, 0);
     VkBufferDeviceAddressInfo bai{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, nullptr, mirror};
     mirror_addr = vkGetBufferDeviceAddress(dev, &bai);
-    if (!::Gpu::Features().sparse_residency_buffer) {
+    if (!residency) {
         const char* env = std::getenv("GOW3_MIRROR_BACKSTOP");
         if (env && env[0] == '0') {
             Gow3::Log("Renderer: no sparseResidencyBuffer and GOW3_MIRROR_BACKSTOP=0: mirror pages without memory stay unbound (reads may lose the device)");
@@ -229,7 +233,7 @@ bool Renderer::Impl::SetupMirror(std::string& error) {
     // takes 2 MB for a 32 GB mirror of 64 KB pages). GOW3_MIRROR_RECLAIM=0 turns it off, =1 on wherever a budget is reported.
     const char* reclaim_env = std::getenv("GOW3_MIRROR_RECLAIM");
     const bool reclaim = reclaim_env ? reclaim_env[0] == '1' : compact_memory;
-    if (reclaim && budget_heaps && page >= (16u << 10) && kChunk / page <= 0x10000 && (backstop || ::Gpu::Features().sparse_residency_buffer)) {
+    if (reclaim && budget_heaps && page >= (16u << 10) && kChunk / page <= 0x10000 && (backstop || residency)) {
         const u64 pages = mirror_size / page;
         page_used.reset(new std::atomic<u32>[pages]{});
         page_slot.assign(pages, 0), pinned.assign(bound.size(), 0);
@@ -245,8 +249,10 @@ bool Renderer::Impl::SetupMirror(std::string& error) {
 // game uses its own memory. A read of a page the game never wrote returns zero, as on GPUs with residency; a stray
 // write to such a page lands in the shared block (those pages read it back instead of zero).
 bool Renderer::Impl::BindBackstop() {
+    // The binds below tile the whole mirror: backstop_size is a multiple of the page that divides mirror_size.
     backstop_size = std::max<u64>(page, 4ull << 20) / page * page;
     if (mirror_size % backstop_size) backstop_size = page;
+    if (mirror_size % backstop_size) return Gow3::Log("Renderer: the mirror is not a whole number of sparse pages"), false;
     VkMemoryAllocateFlagsInfo flags{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO, nullptr, VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT};
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &flags, backstop_size, DeviceType(mirror_bits, backstop_size)};
     if (ai.memoryTypeIndex == ~0u) ai.memoryTypeIndex = (u32)std::countr_zero(mirror_bits);
@@ -254,10 +260,16 @@ bool Renderer::Impl::BindBackstop() {
         Gow3::Log(std::format("Renderer: backstop block of {} KB failed ({})", backstop_size >> 10, (int)e));
         return backstop = VK_NULL_HANDLE, false;
     }
+    // Every failure below frees the block: the mirror is then never bound to memory that was not zeroed.
+    const auto fail = [&](std::string why) {
+        Gow3::Log("Renderer: backstop block: " + why);
+        vkFreeMemory(dev, backstop, nullptr), backstop = VK_NULL_HANDLE;
+        return false;
+    };
     std::scoped_lock lock(*queue_lock);
     VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     VkFence done = VK_NULL_HANDLE;
-    if (vkCreateFence(dev, &fci, nullptr, &done) != VK_SUCCESS) return false;
+    if (vkCreateFence(dev, &fci, nullptr, &done) != VK_SUCCESS) return fail("fence creation failed");
     // Zeroed once (Windows hands out zeroed video memory already; this does not rely on it).
     VkBufferCreateInfo zci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0, backstop_size, VK_BUFFER_USAGE_TRANSFER_DST_BIT};
     VkBuffer zero = VK_NULL_HANDLE;
@@ -284,6 +296,11 @@ bool Renderer::Impl::BindBackstop() {
         }
     }
     if (zpool) vkDestroyCommandPool(dev, zpool, nullptr);
+    if (!zeroed) {
+        if (zero) vkDestroyBuffer(dev, zero, nullptr);
+        vkDestroyFence(dev, done, nullptr);
+        return fail("it could not be zeroed (the GPU would read garbage from every page without memory)");
+    }
     // Bound in batches; each waits, so the first frame finds the whole mirror bound.
     std::vector<VkSparseMemoryBind> binds;
     binds.reserve(4096);
@@ -302,16 +319,17 @@ bool Renderer::Impl::BindBackstop() {
     vkDestroyFence(dev, done, nullptr);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     if (result != VK_SUCCESS) {
+        // Part of the mirror may be bound to the block already: it stays allocated (DestroyMirror frees it after the buffer).
         Gow3::Log(std::format("Renderer: binding the mirror to its backstop block failed ({})", (int)result));
-        if (zero) vkDestroyBuffer(dev, zero, nullptr);
+        vkDestroyBuffer(dev, zero, nullptr);
         return false;
     }
     // Kept to zero the block again should a GPU write ever reach a page without memory (Submit, after a refused chunk).
-    if (zeroed) backstop_buf = std::exchange(zero, VK_NULL_HANDLE);
-    if (zero) vkDestroyBuffer(dev, zero, nullptr);
+    backstop_buf = zero;
     Gow3::Log(std::format("Renderer: no sparseResidencyBuffer (fallback in use): the {} GB mirror is bound to a {} KB zeroed backstop block{} "
                           "({} binds, {:.0f} ms); the pages the game uses get their own memory",
-                          mirror_size >> 30, backstop_size >> 10, zeroed ? "" : " (not cleared)", mirror_size / backstop_size, ms));
+                          mirror_size >> 30, backstop_size >> 10, ::Gpu::Features().sparse_residency_aliased ? " (aliased)" : "",
+                          mirror_size / backstop_size, ms));
     return true;
 }
 
@@ -493,6 +511,8 @@ void Renderer::Impl::RestagePage(u64 i) {
 void Renderer::Impl::Reclaim() {
     if (!page_used) return;
     std::scoped_lock bind(bind_lock);
+    // Binds the last frame could not submit go again with this one (Submit): until they do, no slot is freed or chunk returned.
+    if (binds_failed) return;
     for (size_t k = 0; k < dying_chunks.size();)  // every frame that could reach an emptied chunk has retired
         if (frame - dying_chunks[k].first >= 4) vkFreeMemory(dev, dying_chunks[k].second, nullptr), dying_chunks[k] = dying_chunks.back(), dying_chunks.pop_back();
         else ++k;

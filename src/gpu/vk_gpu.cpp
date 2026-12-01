@@ -1991,11 +1991,17 @@ void Renderer::Submit(std::span<const Segment> chain, const CpuRead& cpu, std::s
             });
             r.TempLost("bind sparse", bound);
             if (bound != VK_SUCCESS) {
-                // Nothing signals the semaphore then. The pages keep the backstop block, whatever reaches them is zeroed next frame.
+                // Nothing signals the semaphore then. The binds stay queued and go again with the next frame's (the bookkeeping
+                // already counts them: a slot Reclaim freed must not be handed out while its old page may still hold it). This
+                // frame's copies to the newly bound pages reached the backstop or nothing: their bytes are offered again, and
+                // the backstop is zeroed next frame.
                 r.QueueError("binding guest memory pages", bound);
-                si.waitSemaphoreCount = --wait_count, r.backstop_dirty = true;
+                si.waitSemaphoreCount = --wait_count, r.backstop_dirty = r.binds_failed = true;
+                for (const VkSparseMemoryBind& b : r.pending_binds)
+                    if (b.memory != r.backstop) r.Unstage(b.resourceOffset, b.resourceOffset + b.size);
+            } else {
+                r.pending_binds.clear(), r.unbinds.clear(), r.binds_failed = false;
             }
-            r.pending_binds.clear(), r.unbinds.clear();
         }
         frame_phase.store("submitting the frame", std::memory_order_relaxed);
         temp_call = "submit", submitted = vkQueueSubmit(r.queue, 1, &si, rb_async ? VK_NULL_HANDLE : r.fence), temp_call = nullptr;
