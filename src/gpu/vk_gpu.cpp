@@ -1989,7 +1989,22 @@ void Renderer::Submit(std::span<const Segment> chain, const CpuRead& cpu, std::s
     {
         std::scoped_lock lock(*r.queue_lock);
         if (has_binds) {
-            const VkSparseBufferMemoryBindInfo bi{r.mirror, (u32)r.pending_binds.size(), r.pending_binds.data()};
+            // Reclaim unbinds page by page (unbinds indexes those entries, and a failed batch goes again as it is): the driver
+            // gets neighbours on the same memory at contiguous offsets as one range.
+            std::vector<VkSparseMemoryBind>& batch = r.bind_batch;
+            batch.clear();
+            for (const VkSparseMemoryBind& b : r.pending_binds) {
+                if (!batch.empty()) {
+                    VkSparseMemoryBind& t = batch.back();
+                    if (t.resourceOffset + t.size == b.resourceOffset && t.memory == b.memory && t.flags == b.flags &&
+                        (!b.memory || t.memoryOffset + t.size == b.memoryOffset)) {
+                        t.size += b.size;
+                        continue;
+                    }
+                }
+                batch.push_back(b);
+            }
+            const VkSparseBufferMemoryBindInfo bi{r.mirror, (u32)batch.size(), batch.data()};
             VkBindSparseInfo bsi{VK_STRUCTURE_TYPE_BIND_SPARSE_INFO};
             bsi.bufferBindCount = 1, bsi.pBufferBinds = &bi;
             bsi.signalSemaphoreCount = 1, bsi.pSignalSemaphores = &r.bound_sem;

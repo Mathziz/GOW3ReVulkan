@@ -388,6 +388,7 @@ struct Renderer::Impl {
     u32 chunk_fail_frame = ~0u;  // the frame a chunk was last refused in: the driver is not asked again before the next one
     std::vector<u64> bound;  // bitmap of mirror pages with memory
     std::vector<VkSparseMemoryBind> pending_binds;
+    std::vector<VkSparseMemoryBind> bind_batch;  // pending_binds with neighbours merged, for vkQueueBindSparse (GPU thread)
     bool binds_failed = false;  // the last frame's vkQueueBindSparse failed: pending_binds go again, Reclaim waits (GPU thread)
     // Staged bytes whose mirror pages got no memory (the VRAM full): not copied, kept here until RestageLost offers them
     // again (GuestMemory::Restage), next frame and then with a delay doubling up to 32 frames while memory stays short.
