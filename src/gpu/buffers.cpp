@@ -550,28 +550,45 @@ void Renderer::Impl::Reclaim() {
     std::vector<u64>& freed = reclaim_freed;  // mirror page indices released this frame (ascending per pass)
     freed.clear();
     for (u64 n = 0; n < words && freed.size() < cap; ++n, reclaim_cursor = (reclaim_cursor + 1) % words) {
-        for (u64 bits = bound[reclaim_cursor] & ~pinned[reclaim_cursor]; bits && freed.size() < cap; bits &= bits - 1) {
-            const u64 i = reclaim_cursor * 64 + std::countr_zero(bits), p = i * page;
-            const u32 slot = page_slot[i], c = slot >> 16, cls = chunk_class[c];
-            const bool stray = cls == 1 && !(tex_pages[i / 64].load(std::memory_order_relaxed) >> i % 64 & 1);
-            if (frame - page_used[i].load(std::memory_order_relaxed) < (sparse[c] || stray ? 4u : idle[cls])) continue;
-            if (droppable && !droppable(p, p + page)) {  // offered every frame or waiting for its copy: looked at again later
-                page_used[i].store(frame, std::memory_order_relaxed);
-                continue;
+        const u64 word = reclaim_cursor;
+        u64 idle_bits = 0;  // the word's pages unused long enough
+        for (u64 bits = bound[word] & ~pinned[word]; bits; bits &= bits - 1) {
+            const u64 i = word * 64 + std::countr_zero(bits);
+            const u32 c = page_slot[i] >> 16, cls = chunk_class[c];
+            const bool stray = cls == 1 && !(tex_pages[word].load(std::memory_order_relaxed) >> i % 64 & 1);
+            if (frame - page_used[i].load(std::memory_order_relaxed) >= (sparse[c] || stray ? 4u : idle[cls])) idle_bits |= 1ull << i % 64;
+        }
+        // One droppable() call per run of contiguous idle pages (it only reads the guest pages' state, so a run is droppable
+        // when each of its pages is); a refused run is asked page by page, so one page offered every frame keeps only itself.
+        while (idle_bits && freed.size() < cap) {
+            const u32 first = std::countr_zero(idle_bits);
+            const u32 len = u32(std::min<u64>(std::countr_one(idle_bits >> first), cap - freed.size()));
+            const u64 run = (len == 64 ? ~0ull : (1ull << len) - 1) << first, i0 = word * 64 + first, p0 = i0 * page;
+            idle_bits &= ~run;
+            u64 take = run;
+            if (droppable && !droppable(p0, p0 + len * page)) {  // offered every frame or waiting for its copy: looked at again later
+                take = 0;
+                for (u32 k = 0; k < len; ++k)
+                    if (len > 1 && droppable(p0 + k * page, p0 + (k + 1) * page)) take |= 1ull << (first + k);
+                    else page_used[i0 + k].store(frame, std::memory_order_relaxed);
             }
-            for (u64 a = p; a < p + page && a >> 12 < kPieces; a += 0x1000) written[a >> 12] = 0;  // staged again in full
-            InvalidateBlocks(p, page);
-            unbinds[p] = pending_binds.size();
-            pending_binds.push_back({p, page, backstop, backstop ? p % backstop_size : 0, 0});  // the backstop, or none (residency)
-            bound[i / 64] &= ~(1ull << i % 64);
-            dropped[i / 64].fetch_or(1ull << i % 64, std::memory_order_release);
-            freed.push_back(i), reclaimed_texture_pages += cls;
-            if (--chunk_live[c] == 0 && c != fill[0] && c != fill[1]) {  // emptied (not a chunk still being filled): back to the driver
-                dying_chunks.push_back({frame, chunks[c]}), chunks[c] = VK_NULL_HANDLE;
-                mirror_chunks -= chunk_bytes[c], returned_bytes += chunk_bytes[c];
-                free_count[cls] -= chunk_free[c].size(), std::vector<u16>().swap(chunk_free[c]);
-            } else {
-                chunk_free[c].push_back(u16(slot & 0xFFFF)), ++free_count[cls];
+            for (; take; take &= take - 1) {
+                const u64 i = word * 64 + std::countr_zero(take), p = i * page;
+                const u32 slot = page_slot[i], c = slot >> 16, cls = chunk_class[c];
+                for (u64 a = p; a < p + page && a >> 12 < kPieces; a += 0x1000) written[a >> 12] = 0;  // staged again in full
+                InvalidateBlocks(p, page);
+                unbinds[p] = pending_binds.size();
+                pending_binds.push_back({p, page, backstop, backstop ? p % backstop_size : 0, 0});  // the backstop, or none (residency)
+                bound[i / 64] &= ~(1ull << i % 64);
+                dropped[i / 64].fetch_or(1ull << i % 64, std::memory_order_release);
+                freed.push_back(i), reclaimed_texture_pages += cls;
+                if (--chunk_live[c] == 0 && c != fill[0] && c != fill[1]) {  // emptied (not a chunk still being filled): back to the driver
+                    dying_chunks.push_back({frame, chunks[c]}), chunks[c] = VK_NULL_HANDLE;
+                    mirror_chunks -= chunk_bytes[c], returned_bytes += chunk_bytes[c];
+                    free_count[cls] -= chunk_free[c].size(), std::vector<u16>().swap(chunk_free[c]);
+                } else {
+                    chunk_free[c].push_back(u16(slot & 0xFFFF)), ++free_count[cls];
+                }
             }
         }
     }
