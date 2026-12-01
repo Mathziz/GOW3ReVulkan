@@ -86,7 +86,7 @@ void Watch(const std::stop_token& token) {
 unsigned configured_anisotropy{};
 bool configured_shadows = true;
 bool configured_depth_companion = false;
-bool render_off = std::getenv("GOW3_NULL_GPU") != nullptr;
+std::atomic<bool> render_off{std::getenv("GOW3_NULL_GPU") != nullptr};  // set by the GPU thread, read by the game's at submit
 size_t notes_logged = 0;
 
 // Debug: frame timing and counters logged once per second in debug builds.
@@ -238,7 +238,7 @@ void Process(const u32* cmd, u64 dwords) {
 
 // ---- Renderer lifecycle, frame memory capture, and render pass ----
 Gpu::Renderer* Renderer() {
-    if (auto* r = live.load(std::memory_order_acquire); r || render_off) return r;
+    if (auto* r = live.load(std::memory_order_acquire); r || render_off.load(std::memory_order_acquire)) return r;
     const auto& vk = Vulkan::Get();
     if (!vk.device) return nullptr;
     Gpu::frame_phase.store("starting the renderer", std::memory_order_relaxed);
@@ -246,7 +246,7 @@ Gpu::Renderer* Renderer() {
     std::string error;
     if (!r->Init(Gpu::External{vk.instance, vk.physical, vk.device, vk.queue, vk.family, &Vulkan::QueueMutex()}, error)) {
         Log("Renderer: " + error + "; the GPU stays null");
-        render_off = true;
+        render_off.store(true, std::memory_order_release);
         return nullptr;
     }
     if (DebugEnabled()) Log(Gpu::PieceHash::UsesAes() ? "Renderer piece hash: AES-NI" : "Renderer piece hash: XXH3");
@@ -477,7 +477,7 @@ void Submit(std::span<const u32* const> buffers, std::span<const u32> dwords) {
     const u64 reflex_frame = Presenter::EndSimulation();
     const u64 n = submitted.fetch_add(1, std::memory_order_relaxed) + 1, t_submit = DebugEnabled() ? Clock() : 0;
     const Recorder::GameThread game = DebugEnabled() ? Recorder::SampleGameThread() : Recorder::GameThread{};
-    FrameMemory mem = render_off ? FrameMemory{} : CaptureFrameMemory();
+    FrameMemory mem = render_off.load(std::memory_order_acquire) ? FrameMemory{} : CaptureFrameMemory();
     const u64 t_captured = DebugEnabled() ? Clock() : 0;
     { std::scoped_lock lock(queue_mutex);
       submits.emplace_back([copy = std::move(copy), mem = std::move(mem), n, t_submit, t_captured, game, reflex_frame] {

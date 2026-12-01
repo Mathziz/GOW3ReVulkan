@@ -307,7 +307,14 @@ Renderer::~Renderer() {
     }
     d->pool_cv.notify_all();
     for (auto& t : d->threads) t.join();
-    vkDeviceWaitIdle(d->dev);
+    {
+        // vkDeviceWaitIdle uses every queue of the device: none may be in use meanwhile (the presenter shares queue_lock; the
+        // copy engine's lock is queue_lock itself without a transfer family). Both taken together, deadlock-free.
+        std::unique_lock queues(*d->queue_lock, std::defer_lock), copies(*d->xfer_lock, std::defer_lock);
+        if (d->xfer_lock == d->queue_lock) queues.lock();
+        else std::lock(queues, copies);
+        vkDeviceWaitIdle(d->dev);
+    }
     for (int k = 0; k < 3; ++k) {  // the evicted textures not destroyed yet
         if (d->reaping.valid()) d->reaping.wait();
         d->Reap();
