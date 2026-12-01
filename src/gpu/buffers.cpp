@@ -811,7 +811,7 @@ void Renderer::Write(std::span<WriteRange> ranges) {
     static std::atomic<bool> above_fallback{false};  // logged once, outside debug runs too
     for (WriteRange& w : ranges) {
         const u64 top = d->mirror_size;  // the mirror holds guest addresses below it (32 GB, or 16 GB)
-        if (w.addr + w.size > top) d->Note(std::format("TEMP write beyond the mirror {:#x}+{:#x}", w.addr, w.size));  // TEMP fault
+        if (w.addr + w.size > top) d->NoteF("TEMP write beyond the mirror {:#x}+{:#x}", w.addr, w.size);  // TEMP fault
         if (w.addr + w.size > top && top < kMirrorMax && !above_fallback.exchange(true, std::memory_order_relaxed))
             Gow3::Log(std::format("Renderer: guest memory {:#x}+{:#x} reaches past the {} GB mirror; draws that read it will be wrong", w.addr,
                                   w.size, top >> 30));

@@ -1358,10 +1358,16 @@ struct Renderer::Impl {
 
     // ---- Diagnostics: stats, notes, traced probes and exploded vertices (vk_gpu.cpp) ----
     Stats stats;
-    void Note(const std::string& s) {
+    // Notes are logged in debug runs only: outside one nothing is locked, built or formatted (NoteF formats only then).
+    void Note(std::string_view s) {
+        if (!::Gow3::DebugEnabled()) return;
         std::scoped_lock lock(note_lock);
-        if (stats.trace && !stats.trace_lines.empty()) stats.trace_lines.back() += " !" + s.substr(0, 80);
-        if (std::find(stats.notes.begin(), stats.notes.end(), s) == stats.notes.end() && stats.notes.size() < 64) stats.notes.push_back(s);
+        if (stats.trace && !stats.trace_lines.empty()) stats.trace_lines.back().append(" !").append(s.substr(0, 80));
+        if (std::find(stats.notes.begin(), stats.notes.end(), s) == stats.notes.end() && stats.notes.size() < 64) stats.notes.emplace_back(s);
+    }
+    template <class... A>
+    void NoteF(std::format_string<A...> f, A&&... a) {
+        if (::Gow3::DebugEnabled()) Note(std::format(f, std::forward<A>(a)...));
     }
     // TEMP diagnostics (debug runs): a line for the log, once per text (a failed Vulkan call, what the device answers, a probe's
     // verdict); Submit hands them to Stats::report.

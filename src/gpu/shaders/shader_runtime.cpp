@@ -243,7 +243,7 @@ ShaderRef Renderer::Impl::Shader(Gcn::Stage stage, u64 prog, const u32* user, co
         if (stats.trace && n)  // TEMP: constants the GPU wrote (the CPU's copy would be stale)
             for (auto* list : {&gpu_writes, &last_writes})
                 for (auto& g : *list)
-                    if (g.lo < base + n * 4 && g.hi > base) Note(std::format("constants {:x} over a GPU write", base));
+                    if (g.lo < base + n * 4 && g.hi > base) NoteF("constants {:x} over a GPU write", base);
     }
     table_ps = stage == Gcn::Stage::Pixel;
     // Everything the variant and the slot elements come from besides the program key (Specify, Texture, Sampler): a
@@ -383,7 +383,7 @@ ShaderRef Renderer::Impl::Translated(Gcn::Stage stage, u64 prog, const CpuRead& 
     if (stage == Gcn::Stage::Vertex) vs_outputs[key] = out_mask = c.out_mask;
     Count(stats.shaders);
     const ShaderRef ref = c.Ref(key);
-    if (!c.Ready(caps.path, stage)) Count(stats.shader_fail), Note(std::format("shader {:x} stage {}: {}", prog, (int)stage, c.err.substr(0, 300)));
+    if (!c.Ready(caps.path, stage)) Count(stats.shader_fail), NoteF("shader {:x} stage {}: {}", prog, (int)stage, std::string_view(c.err).substr(0, 300));
     return shaders[key] = ref;
 }
 
@@ -405,7 +405,7 @@ bool Renderer::Impl::Identify(Gcn::Stage stage, u64 prog, const u32* user, const
         pm.ver = Version(prog, pm.code.size_bytes());
     }
     const auto code = pm.code;
-    if (code.empty()) return Note(std::format("program {:x} unreadable", prog)), false;
+    if (code.empty()) return NoteF("program {:x} unreadable", prog), false;
     std::span<const u32> fetch;
     u64 fetch_hash = 0;
     if (const int s = pm.fetch_sgpr; s >= 0 && s < 15)
@@ -565,7 +565,7 @@ void main() {
         else
             gs = {mask, VK_NULL_HANDLE, CreateShaderModule(spirv), VK_NULL_HANDLE};
     }
-    if (!gs) Note("rect list geometry shader: " + err.substr(0, 300));
+    if (!gs) NoteF("rect list geometry shader: {}", std::string_view(err).substr(0, 300));
     return rect_gs[mask] = gs;
 }
 

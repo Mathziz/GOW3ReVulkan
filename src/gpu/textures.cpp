@@ -1817,7 +1817,7 @@ u32 Renderer::Impl::Bindless(u32 binding, VkImageView view, VkSampler smp) {
                 if (freed.empty()) EvictTextures(0);
             });
         else if (!is_sampler) evict_soon = true, evict_binding = binding;
-        if (freed.empty()) return Note(std::format("bindless array {} full", binding)), 0;
+        if (freed.empty()) return NoteF("bindless array {} full", binding), 0;
     }
     u32 e = n;
     if (freed.empty()) ++n;
@@ -2150,8 +2150,8 @@ u32 Renderer::Impl::TargetTexture(Target& rt, const u32* t, int kind, u32 bindin
         vkGetPhysicalDeviceFormatProperties(pd, f, &fp);
         twin = !(rt.t.usage & VK_IMAGE_USAGE_STORAGE_BIT) && dispatching && !rt.depth && rt.samples == 1;
         if ((!(rt.t.usage & VK_IMAGE_USAGE_STORAGE_BIT) && !twin) || !(fp.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT))
-            return Note(std::format("render target {:#x} (format {}, depth {}, usage {:#x}, {} samples, view format {}, features {:#x}) bound as storage image",
-                                    rt.base, int(rt.fmt), rt.depth, rt.t.usage, rt.samples, int(f), fp.optimalTilingFeatures)), 0;
+            return NoteF("render target {:#x} (format {}, depth {}, usage {:#x}, {} samples, view format {}, features {:#x}) bound as storage image",
+                                    rt.base, int(rt.fmt), rt.depth, rt.t.usage, rt.samples, int(f), fp.optimalTilingFeatures), 0;
         if (twin && !rt.storage_copy.img) {
             rt.storage_copy = MakeImage(VK_IMAGE_TYPE_2D, VK_IMAGE_VIEW_TYPE_2D, f, rt.w, rt.h, 1, 1, VK_SAMPLE_COUNT_1_BIT,
                                         VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
@@ -2171,7 +2171,7 @@ u32 Renderer::Impl::TargetTexture(Target& rt, const u32* t, int kind, u32 bindin
         if (auto v = rt.views.find(key); v != rt.views.end()) return v->second;
         // Kinds 0/1 sample single-sampled surfaces, 4/5 multisampled ones (the T# says which the shader expects).
         if ((kind != 0 && kind != 1 && kind != 4 && kind != 5) || (kind >= 4) != (rt.samples > 1))
-            return Note(std::format("render target ({} samples) sampled as view kind {}", rt.samples, kind)), 0;
+            return NoteF("render target ({} samples) sampled as view kind {}", rt.samples, kind), 0;
         return TargetView(rt, key, binding, img.img, kind == 1 || kind == 5 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, f,
                           VkImageAspectFlags(rt.depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT),
                           rt.depth || storage ? VkComponentMapping{} : DstSelect(t), img.usage, "render target image view creation failed");
@@ -2279,13 +2279,13 @@ bool Renderer::Impl::Describe(GuestTex& g, const u32* t) {
     const u32 type = t[3] >> 28, last_level = t[3] >> 16 & 0xF, depth = (t[4] & 0x1FFF) + 1, pitch = (t[4] >> 13 & 0x3FFF) + 1;
     const bool pow2 = t[3] >> 25 & 1, cube = type == 11;
     g.tile = t[3] >> 20 & 0x1F;
-    if (g.tile > 26 && g.tile != 31) return Note(std::format("T# tile mode {}", g.tile)), false;
+    if (g.tile > 26 && g.tile != 31) return NoteF("T# tile mode {}", g.tile), false;
     if ((type == 14 || type == 15) && last_level) return Note("multisampled T# (texture from a MSAA surface)"), false;
     g.fmt = SurfaceFormat(u32(dfmt), u32(nfmt));
-    if (!g.fmt) return Note(std::format("T# format {}/{} has no Vulkan format", u32(dfmt), u32(nfmt))), false;
+    if (!g.fmt) return NoteF("T# format {}/{} has no Vulkan format", u32(dfmt), u32(nfmt)), false;
     VkFormatProperties fp;
     vkGetPhysicalDeviceFormatProperties(pd, g.fmt, &fp);
-    if (!(fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)) return Note(std::format("format {} not sampleable", (int)g.fmt)), false;
+    if (!(fp.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)) return NoteF("format {} not sampleable", (int)g.fmt), false;
     g.storage = fp.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT;
     g.base = ((u64)t[0] | (u64)(t[1] & 0x3F) << 32) << 8;
     g.w = (t[2] & 0x3FFF) + 1, g.h = (t[2] >> 14 & 0x3FFF) + 1, g.volume = type == 10, g.d = g.volume ? depth : 1;
@@ -2317,18 +2317,18 @@ bool Renderer::Impl::Describe(GuestTex& g, const u32* t) {
             if (g.block) return Note("macro tiled block-compressed T#"), false;
             std::tie(p, h, s) = VideoCore::ImageSizeMacroTiled(mip_w, mip_h, thickness, g.bits, 1, tile_mode, mip, false);
             break;
-        default: return Note(std::format("T# array mode {}", u32(array_mode))), false;
+        default: return NoteF("T# array mode {}", u32(array_mode)), false;
         }
         if (g.block) p = std::max(p * 4, 32u), h = std::max(h * 4, 32u);
         g.mips[mip] = {u32(s * mip_d * g.layers), p, h, u32(g.size)};
         g.size += g.mips[mip].size;
     }
-    if (g.base + g.size > mirror_size) return Note(std::format("T# beyond the mirror (guest addresses below {} GB)", mirror_size >> 30)), false;
+    if (g.base + g.size > mirror_size) return NoteF("T# beyond the mirror (guest addresses below {} GB)", mirror_size >> 30), false;
     g.img_levels = std::min<u32>(g.levels, std::bit_width(std::max({g.w, g.h, g.d})));
     const VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |  // src: ReadTextures
                                     (g.storage ? VK_IMAGE_USAGE_STORAGE_BIT : 0);
     const bool cube_ok = cube && g.w == g.h && g.layers >= 6;  // pow2pad: 6 faces in 8 layers
-    auto fail = [&](u32 w, u32 h) { return Note(std::format("texture {}x{}x{} format {} not creatable", w, h, g.layers, (int)g.fmt)), false; };
+    auto fail = [&](u32 w, u32 h) { return NoteF("texture {}x{}x{} format {} not creatable", w, h, g.layers, (int)g.fmt), false; };
     // Block-coded and volume textures own their image. The others share their surface's (storage and sampled T#s of one
     // memory layout, bands of one surface), as big as the largest T# seen; a smaller 2D T# is its top-left part.
     Surface* s = g.block || g.volume ? nullptr : &surfaces[{g.base, g.tile, g.bits, g.mips[0].pitch, g.layers, g.levels, g.levels > 1 ? g.w | g.h << 16 : 0}];
@@ -2619,11 +2619,11 @@ u32 Renderer::Impl::Texture(const u32* t, const Gcn::SlotSpec& spec, bool storag
     AgainstPending(g, storage);
     Check(g);
     Resync(g);
-    if (storage && !g.storage) return tex_keep = false, Note(std::format("format {} has no storage image support", (int)g.fmt)), 0;
+    if (storage && !g.storage) return tex_keep = false, NoteF("format {} has no storage image support", (int)g.fmt), 0;
     if (storage && std::none_of(stores.begin(), stores.end(), [&](auto& s) { return s.first == &g; }))
         stores.push_back({&g, std::min<u32>(t[3] >> 12 & 0xF, g.img_levels - 1)});
     static constexpr VkImageViewType vt[]{VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_VIEW_TYPE_2D_ARRAY, VK_IMAGE_VIEW_TYPE_3D, VK_IMAGE_VIEW_TYPE_CUBE};
-    if (kind > 3 || (kind == 2) != g.volume || (kind == 3 && g.layers < 6)) return tex_keep = false, Note(std::format("T# view kind {} on its image", kind)), 0;
+    if (kind > 3 || (kind == 2) != g.volume || (kind == 3 && g.layers < 6)) return tex_keep = false, NoteF("T# view kind {} on its image", kind), 0;
     const u32 base_level = std::min<u32>(t[3] >> 12 & 0xF, g.img_levels - 1), base_array = std::min<u32>(t[5] & 0x1FFF, g.layers - 1);
     const VkComponentMapping map = storage ? VkComponentMapping{} : g.map;
     // The T#s of one surface image share its views; a shorter one is its top-left part (`sub` below, bounded in the
@@ -2749,7 +2749,7 @@ VkPipeline Renderer::Impl::Detiler(u32 tile, u32 bits, u32 mode) {
         vkCreateComputePipelines(dev, VK_NULL_HANDLE, 1, &pci, nullptr, &p);
         vkDestroyShaderModule(dev, mod, nullptr);
     }
-    if (!p) Note(std::format("{} tile {} bits {}: {}", (mode & 1) ? "tiler" : "detiler", tile, bits, err.substr(0, 300)));
+    if (!p) NoteF("{} tile {} bits {}: {}", (mode & 1) ? "tiler" : "detiler", tile, bits, std::string_view(err).substr(0, 300));
     return detilers[key] = p;
 }
 

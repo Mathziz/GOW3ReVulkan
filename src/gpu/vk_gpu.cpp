@@ -481,7 +481,7 @@ void Renderer::Impl::Draw(u32 op, const u32* b, const CpuRead& cpu) {
                                           OrbShaderHash((u64)(sh[0x48] | (u64)sh[0x49] << 32) << 8, cpu), OrbShaderHash((u64)(sh[0x08] | (u64)sh[0x09] << 32) << 8, cpu)));
     if (draw_seq++ > stats.stop) return;
     draw_rts.clear();
-    if (mode > 1) return Count(stats.skipped), Note(std::format("CB_COLOR_CONTROL mode {} skipped", mode));
+    if (mode > 1) return Count(stats.skipped), NoteF("CB_COLOR_CONTROL mode {} skipped", mode);
     const bool rect = prim == 0x11, rect_vs = RectVs(op, b, cpu);
     VkPrimitiveTopology topo;
     switch (prim) {
@@ -492,7 +492,7 @@ void Renderer::Impl::Draw(u32 op, const u32* b, const CpuRead& cpu) {
     case 0x11: topo = rect_vs ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST; break;
     case 5: topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN; break;
     case 6: topo = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP; break;
-    default: return Count(stats.skipped), Note(std::format("primitive type {:#x} skipped", prim));
+    default: return Count(stats.skipped), NoteF("primitive type {:#x} skipped", prim);
     }
 
     // Attachments.
@@ -754,7 +754,7 @@ void Renderer::Impl::Draw(u32 op, const u32* b, const CpuRead& cpu) {
     // No PS program: the draw only touches depth/stencil (color writes masked below).
     if (!vs || (ps_addr && mode == 1 && !ps) || (rect && !rect_vs && !gs)) {
         stores.clear(), Count(stats.skipped);
-        if (!waiting) Note(std::format("draw without {} skipped", !vs ? "VS" : rect && !rect_vs && !gs ? "rect GS" : "PS"));
+        if (!waiting) NoteF("draw without {} skipped", !vs ? "VS" : rect && !rect_vs && !gs ? "rect GS" : "PS");
         return;
     }
     // Only full, unconditional SDK clears. Zero and one survive the half-float export exactly on every driver.
@@ -2103,8 +2103,8 @@ void Renderer::Impl::BoomUser(const u32* user, const CpuRead& cpu) {
         if (at == boom_snap.begin() || p + 16 > std::prev(at)->hi) continue;
         const u32* staged = reinterpret_cast<const u32*>(std::prev(at)->p + (p - std::prev(at)->lo));
         if (std::memcmp(staged, now, 16) && late_logged.fetch_add(1) < 64)
-            Note(std::format("BOOM user: frame {} vs {:x} s{}:s{} -> {:x} WRITTEN AFTER THE SNAPSHOT: now {:08x} {:08x} {:08x} {:08x} staged {:08x} {:08x} {:08x} {:08x}", frame,
-                             read_prog, i, i + 1, p, now[0], now[1], now[2], now[3], staged[0], staged[1], staged[2], staged[3]));
+            NoteF("BOOM user: frame {} vs {:x} s{}:s{} -> {:x} WRITTEN AFTER THE SNAPSHOT: now {:08x} {:08x} {:08x} {:08x} staged {:08x} {:08x} {:08x} {:08x}", frame,
+                             read_prog, i, i + 1, p, now[0], now[1], now[2], now[3], staged[0], staged[1], staged[2], staged[3]);
     }
     const float* pal[2]{};
     u32 count[2]{}, bad[2]{}, first_bad[2]{~0u, ~0u}, regs[2]{}, n_pal = 0;
