@@ -76,6 +76,7 @@ Config LoadConfig(const std::filesystem::path& path) {
         } else if (key == "msaa") {
             unsigned parsed{};
             const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), parsed);
+            if (parsed == 0) parsed = MsaaLevels.front();  // "MSAA Off" is one sample; hand-edited files write it as 0
             if ((valid = error == std::errc{} && end == value.data() + value.size() &&
                          std::ranges::find(MsaaLevels, parsed) != MsaaLevels.end())) config.msaa = parsed;
         } else if (key == "skip_intro") {
