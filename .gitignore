@@ -34,5 +34,4 @@ CUSA01715/
 *.fpkg
 gow3.log
 draws.txt
-!/assets/shader_cache/
 !/assets/shader_cache/recipes-*.bin
