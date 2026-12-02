@@ -3,7 +3,7 @@
   <a href="https://github.com/Mathziz/GOW3ReVulkan/releases/latest"><img src="https://img.shields.io/github/v/release/Mathziz/GOW3ReVulkan?label=latest&color=b31b1b" alt="Latest release"></a>
 
   <p><strong>Camada Nativa de Compatibilidade e Tradução Vulkan para God of War III Remastered</strong><br>Desenvolvida para GPUs antigas de 2 GB (GTX 750 Ti / Maxwell) e hardware moderno Vulkan 1.3+.</p>
-
+<img width="3840" height="2100" alt="download" src="https://github.com/user-attachments/assets/3c9e7cc0-c812-43d0-8cf8-b214995ea82b" />
   <p>
     <a href="https://github.com/Mathziz/GoW3ReVulkan/releases/latest"><img src="https://img.shields.io/github/v/release/Mathziz/GoW3ReVulkan?style=flat-square&label=release&color=b31b1b" alt="Última versão"></a>
     <a href="https://github.com/Mathziz/GoW3ReVulkan/releases"><img src="https://img.shields.io/github/downloads/Mathziz/GoW3ReVulkan/total?style=flat-square&color=1E293B" alt="Downloads"></a>
