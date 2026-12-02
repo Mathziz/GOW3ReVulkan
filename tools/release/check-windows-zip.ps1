@@ -3,13 +3,13 @@
 # - the updater (src/main/update.cpp) accepts it;
 # - gow3.exe names itself in a version resource and carries its real link time: a /Brepro hash in the PE timestamp turned
 #   Microsoft Defender's machine learning against the executables of v0.1.5 to v0.2.1.
-param([Parameter(Mandatory)][string]$Zip)
+param([Parameter(Mandatory)][string]$Zip, [switch]$Legacy)  # -Legacy: the GOW3rehooked-* ZIP, with the folder names old updaters accept
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 $files = 'gow3.exe', 'gow3_debug.cmd'
-$cache = '_rehooked_/shader_cache/recipes-hash2-aes.bin'
+$cache = if ($Legacy) { '_rehooked_/shader_cache/recipes-hash2-aes.bin' } else { '_revulkan_/cache/recipes-hash2-aes.bin' }
 
 $size = (Get-Item -LiteralPath $Zip).Length
 if ($size -le 0 -or $size -gt 128MB) { throw "$Zip is $size bytes: the updater takes up to 128 MiB." }

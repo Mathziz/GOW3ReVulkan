@@ -220,27 +220,48 @@ jobs:
             @('Noto Sans CJK interface font', 'licenses/OFL-Noto-CJK.txt')
           )
           $rule = '=' * 80
-          $notices = @("GOW3rehooked is licensed under the GNU General Public License v2.0 or later (GPL-2.0-or-later.txt) and builds on code from the shadPS4 project. Its source code is at $env:SOURCE_URL.", '',
+          $notices = @("GOW3ReVulkan is licensed under the GNU General Public License v2.0 or later (GPL-2.0-or-later.txt) and builds on code from the shadPS4 project. Its source code is at $env:SOURCE_URL.", '',
                        'The executables also contain the third-party components below. The full texts of the licenses they name are in this folder.')
           foreach ($c in $components) { $notices += '', $rule, $c[0], $rule, '', (Get-Content -LiteralPath $c[1] -Raw).Trim("`r`n".ToCharArray()) }
           $package = 'build/package'
-          New-Item -ItemType Directory -Path "$package/licenses", "$package/_rehooked_/shader_cache" -Force | Out-Null
+          New-Item -ItemType Directory -Path "$package/licenses", "$package/_revulkan_/cache" -Force | Out-Null
           Copy-Item licenses/* "$package/licenses"
           # The shader variants of a full playthrough: the first AOT preparation starts with them.
-          Copy-Item assets/shader_cache/recipes-hash2-aes.bin "$package/_rehooked_/shader_cache"
+          Copy-Item assets/shader_cache/recipes-hash2-aes.bin "$package/_revulkan_/cache"
           Set-Content -LiteralPath "$package/licenses/THIRD-PARTY-NOTICES.txt" -Value $notices -Encoding utf8
           $binaries = if ($env:VARIANT -eq 'ivybridge') { 'build/ivybridge' } else { 'build' }
           $suffix = if ($env:VARIANT -eq 'ivybridge') { '-AVX1' } else { '' }
           if ($env:PACKAGE_SUFFIX -eq '-NoUpdater') { $binaries += '/no-updater' }
           Copy-Item "$binaries/gow3.exe", src/main/gow3_debug.cmd $package -Force
-          $zip = "build/GOW3rehooked-Windows-x86_64$suffix$env:PACKAGE_SUFFIX.zip"
+          $zip = "build/GOW3ReVulkan-Windows-x86_64$suffix$env:PACKAGE_SUFFIX.zip"
           Compress-Archive -Path "$package/*" -DestinationPath $zip -CompressionLevel Optimal
           ./tools/release/check-windows-zip.ps1 -Zip $zip
           "zip=$zip" >> $env:GITHUB_OUTPUT
+          # Releases keep the old name and folder too: an installed build looks for GOW3rehooked-* with _rehooked_/shader_cache,
+          # installs this executable, which renames the folder, and from then on updates from GOW3ReVulkan-*.
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:PACKAGE_SUFFIX -ne '-NoUpdater') {
+            $legacy = 'build/package-legacy'
+            Copy-Item $package $legacy -Recurse
+            Remove-Item "$legacy/_revulkan_" -Recurse -Force
+            New-Item -ItemType Directory -Path "$legacy/_rehooked_/shader_cache" -Force | Out-Null
+            Copy-Item assets/shader_cache/recipes-hash2-aes.bin "$legacy/_rehooked_/shader_cache"
+            $legacyZip = "build/GOW3rehooked-Windows-x86_64$suffix.zip"
+            Compress-Archive -Path "$legacy/*" -DestinationPath $legacyZip -CompressionLevel Optimal
+            ./tools/release/check-windows-zip.ps1 -Zip $legacyZip -Legacy
+            "legacy=$legacyZip" >> $env:GITHUB_OUTPUT
+          }
       - name: Upload Windows ZIP
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ steps.package.outputs.zip }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload legacy-named Windows ZIP
+        if: steps.package.outputs.legacy != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.package.outputs.legacy }}
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -311,14 +332,18 @@ jobs:
         id: package
         run: |
           build=build-fast/Linux/Release
-          zip=build/GOW3rehooked-Linux-x86_64
+          zip=build/GOW3ReVulkan-Linux-x86_64
           if [[ "$VARIANT" == ivybridge ]]; then build+=-ivybridge; zip+=-AVX1; fi
           mkdir -p build
           tag=
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag=$GITHUB_REF_NAME; fi
           if [[ -n "$tag" || "$NO_UPDATER" != true ]]; then
-            bash ./tools/appimage/package.sh "$build/bin" "$zip.zip" "$SOURCE_URL" "$tag"
+            # A release also gets the GOW3rehooked-* ZIP (_rehooked_/shader_cache) that installed builds look for.
+            legacy=
+            if [[ -n "$tag" ]]; then legacy=${zip/GOW3ReVulkan/GOW3rehooked}.zip; fi
+            bash ./tools/appimage/package.sh "$build/bin" "$zip.zip" "$SOURCE_URL" "$tag" "$legacy"
             printf 'file=%s.zip\n' "$zip" >> "$GITHUB_OUTPUT"
+            if [[ -n "$legacy" ]]; then printf 'legacy=%s\n' "$legacy" >> "$GITHUB_OUTPUT"; fi
           fi
           if [[ "$ENABLE_NO_UPDATER" == true && ( -n "$tag" || "$NO_UPDATER" == true ) ]]; then
             # Omitting the tag keeps linuxdeploy's original AppRun.
@@ -329,6 +354,13 @@ jobs:
         if: steps.package.outputs.file != ''
         with:
           path: ${{ steps.package.outputs.file }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.package.outputs.legacy != ''
+        with:
+          path: ${{ steps.package.outputs.legacy }}
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -350,7 +382,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: GOW3rehooked-*.zip
+          pattern: GOW3*.zip
           path: build
           merge-multiple: true
           skip-decompress: true
@@ -363,8 +395,9 @@ jobs:
         run: |
           $zips = foreach ($platform in 'Windows', 'Linux') {
             foreach ($cpu in '', '-AVX1') {
-              "build/GOW3rehooked-$platform-x86_64$cpu.zip"
-              if ($env:ENABLE_NO_UPDATER -eq 'true') { "build/GOW3rehooked-$platform-x86_64$cpu-NoUpdater.zip" }
+              "build/GOW3ReVulkan-$platform-x86_64$cpu.zip"
+              "build/GOW3rehooked-$platform-x86_64$cpu.zip"  # for the updaters of installed GOW3rehooked builds
+              if ($env:ENABLE_NO_UPDATER -eq 'true') { "build/GOW3ReVulkan-$platform-x86_64$cpu-NoUpdater.zip" }
             }
           }
           foreach ($zip in $zips) {
@@ -374,7 +407,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             $notes = 'Windows and Linux x86_64 builds. Extract the ZIP next to eboot.bin.'
             if ($env:ENABLE_NO_UPDATER -eq 'true') { $notes += ' Choose a NoUpdater ZIP for manual updates.' }
-            gh release create $env:RELEASE_TAG --verify-tag --draft --title "GOW3rehooked $env:RELEASE_TAG" --notes $notes
+            gh release create $env:RELEASE_TAG --verify-tag --draft --title "GOW3ReVulkan $env:RELEASE_TAG" --notes $notes
             if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
             $release = [pscustomobject]@{ isDraft = $true; assets = @() }
           }

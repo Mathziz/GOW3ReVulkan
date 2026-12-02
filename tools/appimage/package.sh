@@ -7,16 +7,17 @@ bin=$(realpath -- "$1")
 output=$(realpath -s -- "$2")
 source_url=$3
 tag=${4:-}
+legacy_output=${5:+$(realpath -s -- "$5")}  # a second ZIP with the folder name of the GOW3rehooked builds
 work=$(mktemp -d -- "$(dirname -- "$output")/.appimage.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 
 package="$work/package"
-mkdir -p "$package/licenses" "$package/_rehooked_/shader_cache"
+mkdir -p "$package/licenses" "$package/_revulkan_/cache"
 cp "$root"/licenses/* "$package/licenses/"
-cp "$root/assets/shader_cache/recipes-hash2-aes.bin" "$package/_rehooked_/shader_cache/"
+cp "$root/assets/shader_cache/recipes-hash2-aes.bin" "$package/_revulkan_/cache/"
 
 for exe in gow3 gow3_debug; do
-    name=GOW3rehooked
+    name=GOW3ReVulkan
     [[ "$exe" != gow3_debug ]] || name+=' Debug'
     cat > "$work/$exe.desktop" <<EOF
 [Desktop Entry]
@@ -33,7 +34,7 @@ EOF
     if [[ "$exe" == gow3 && -n "$tag" ]]; then
         [[ "$tag" =~ ^v[0-9]+(\.[0-9]+){1,2}(-(alpha|beta|rc)(\.[0-9]+)?)?$ ]]
         asset=$(basename -- "$output")
-        [[ "$asset" == GOW3rehooked-Linux-x86_64.zip || "$asset" == GOW3rehooked-Linux-x86_64-AVX1.zip ]]
+        [[ "$asset" == GOW3ReVulkan-Linux-x86_64.zip || "$asset" == GOW3ReVulkan-Linux-x86_64-AVX1.zip ]]
         mv -- "$appdir/AppRun" "$appdir/AppRun.game"
         CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
             -ldflags "-s -w -X main.currentTag=$tag -X main.assetName=$asset" \
@@ -44,7 +45,7 @@ done
 
 (
     cd "$root"
-    printf '%s\n\n' "GOW3rehooked is licensed under GPL-2.0-or-later and builds on shadPS4. Source code: $source_url"
+    printf '%s\n\n' "GOW3ReVulkan is licensed under GPL-2.0-or-later and builds on shadPS4. Source code: $source_url"
     for notice in \
         src/externals/{ffmpeg/LICENSE.md,sdl3/LICENSE.txt,sdl3/src/hidapi/LICENSE-orig.txt,imgui/LICENSE.txt,stb/LICENSE,zydis/LICENSE} \
         src/externals/{zydis/dependencies/zycore/LICENSE,xbyak/COPYRIGHT,xxhash/LICENSE,zstd/LICENSE,fmt/LICENSE} \
@@ -75,5 +76,11 @@ done
 ) > "$package/licenses/THIRD-PARTY-NOTICES.txt"
 
 cd "$package"
-zip -q -r "$work/release.zip" gow3.AppImage gow3_debug.AppImage licenses _rehooked_
+zip -q -r "$work/release.zip" gow3.AppImage gow3_debug.AppImage licenses _revulkan_
 mv -fT -- "$work/release.zip" "$output"
+if [[ -n "$legacy_output" ]]; then
+    mv _revulkan_ _rehooked_
+    mv _rehooked_/cache _rehooked_/shader_cache
+    zip -q -r "$work/legacy.zip" gow3.AppImage gow3_debug.AppImage licenses _rehooked_
+    mv -fT -- "$work/legacy.zip" "$legacy_output"
+fi
