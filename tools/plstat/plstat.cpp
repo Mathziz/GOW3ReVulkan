@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// plstat: the graphics pipelines a run used (pipelines-*.bin, GOW3_TEMP_PIPELOG) against what the AOT derives
+// plstat: the graphics pipelines a run used (logs/pipelines.bin, GOW3_TEMP_PIPELOG) against what the AOT derives
 // (pipeline-contract-*.cache), the player's pipeline recipes (in a format 2 pipelines file; earlier builds:
 // pipeline-recipes-*.bin) and the shader contract (contract-*.cache). Without a pipelines file the recipes stand for the run.
-//   plstat [--dir <shader_cache>] [--caps <hex>] [--list N] [--srnf 0|1] [--samples N] [--interlock 0|1] [--like <shader_cache>] [pipelines-*.bin ...]
+//   plstat [--dir <cache>] [--caps <hex>] [--list N] [--srnf 0|1] [--samples N] [--interlock 0|1] [--like <cache>] [pipelines.bin ...]
 // --like: another GPU's derivation and pipeline recipes, translated to this folder's GPU by Recipe::Id (what shipping them gives).
 #define _CRT_SECURE_NO_WARNINGS
 #include <algorithm>
@@ -373,7 +373,7 @@ int main(int argc, char** argv) {
     }
     if (dir.empty()) {
         const char* game = std::getenv("GOW3_GAME_DIR");
-        dir = fs::path(game ? game : "D:\\GAMES\\EMULATION\\ISOs\\PS4\\CUSA01715") / "_rehooked_" / "shader_cache";
+        dir = fs::path(game ? game : "D:\\GAMES\\EMULATION\\ISOs\\PS4\\CUSA01715") / "_revulkan_" / "cache";
     }
 
     // The run: its draw states and made pipelines (several files add up), or the recipes standing for it.

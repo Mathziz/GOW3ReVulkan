@@ -2,6 +2,7 @@
 #include "main/host.h"
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -109,6 +110,17 @@ void MigratePortDirectory(const std::filesystem::path& game) {
     std::filesystem::rename(game / PortDir::Legacy, game / PortDir::Root, error);  // one rename: nothing is half moved
 }
 
+// Earlier builds wrote a pipelines-<date>-<time>.bin per run into the port directory; there is one logs/pipelines.bin now.
+static void RemoveLegacyPipelineLogs(const std::filesystem::path& folder) {
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(folder, error)) {
+        const auto name = entry.path().filename().string();
+        const auto digits = [&](size_t at, size_t n) { return std::all_of(name.begin() + at, name.begin() + at + n, [](unsigned char c) { return std::isdigit(c); }); };
+        if (name.size() == 29 && name.starts_with("pipelines-") && digits(10, 8) && name[18] == '-' && digits(19, 6) && name.ends_with(".bin"))
+            std::filesystem::remove(entry.path(), error);
+    }
+}
+
 std::filesystem::path PreparePortDirectory(const std::filesystem::path& game) {
     const auto root = std::filesystem::absolute(game).lexically_normal();
     if (!std::filesystem::is_regular_file(root / "eboot.bin"))
@@ -121,6 +133,8 @@ std::filesystem::path PreparePortDirectory(const std::filesystem::path& game) {
         std::filesystem::rename(port / PortDir::LegacyShaderCache, port / PortDir::ShaderCache, error);
     std::filesystem::create_directories(port / PortDir::Settings);
     std::filesystem::create_directories(port / PortDir::Logs);
+    RemoveLegacyPipelineLogs(port);
+    RemoveLegacyPipelineLogs(port / PortDir::Logs);
     port_dir = port;
     return port;
 }

@@ -1025,7 +1025,7 @@ struct Renderer::Impl {
                                          const FixedPipelineState& raw_state, const CpuRead& cpu);
     // TEMP pipeline log (debug runs, GOW3_TEMP_PIPELOG=0: off): every distinct draw state (programs, raw state) with its frames
     // and draws, and how each pipeline of this GPU came to be (origin, compile time, draws that waited for it). Written at exit
-    // to pipelines-<time>.bin, read by tools\plstat.
+    // to logs/pipelines.bin, read by tools\plstat.
     enum PlOrigin : u32 { kPlUnknown, kPlWarm, kPlHit, kPlAheadHit, kPlAhead, kPlMiss, kPlGplLto, kPlGplLink, kPlTrace };
     struct TempPlState {
         u64 vs, ps, gs, canon;

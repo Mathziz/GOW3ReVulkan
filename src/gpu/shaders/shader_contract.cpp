@@ -641,7 +641,7 @@ void Renderer::Impl::Contracts(const Catalog::Data& data, std::vector<Contracted
         }
         // Every draw of the engine uses the [-1, 1] clip space. The scene target is sampled as its UNORM image and rendered
         // through its sRGB view: opaque materials draw there multisampled; translucent ones (and screen passes) draw to
-        // single-sampled UNORM targets. A run's pipelines confirmed each rule (pipelines-*.bin through tools\plstat).
+        // single-sampled UNORM targets. A run's pipelines confirmed each rule (logs/pipelines.bin through tools\plstat).
         const VkFormat scene_fmt = SurfaceFormat(data.scene_color.data_format, data.scene_color.num_format);
         VkFormat scene_srgb = SurfaceFormat(data.scene_color.data_format, 9);
         if (scene_srgb == VK_FORMAT_UNDEFINED) scene_srgb = VK_FORMAT_R8G8B8A8_SRGB;
