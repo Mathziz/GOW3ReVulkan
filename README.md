@@ -2,7 +2,7 @@
 
 <h1 align="center">GoW3Revulkan · fixes and support for older GPUs
 </h1>
-<img width="1916" height="821" alt="GoW3ReVulkan_4K_21;9" src="https://github.com/user-attachments/assets/f476bd1f-53be-4106-85ec-657c83c7a3f9" />
+<img width="3840" height="2160" alt="download" src="https://github.com/user-attachments/assets/06774c98-7354-4c8e-a89e-c878817145b2" />
 <p align="center"><b>God of War III Remastered on PC, tuned for older and 2 GB graphics cards.</b><br>
 Runs on a GeForce GTX 750 Ti, with an anti-aliasing mode made for this game.</p>
 
