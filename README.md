@@ -1,291 +1,228 @@
+<div align="center">
 
-
-<h1 align="center">GoW3Revulkan · fixes and support for older GPUs
-</h1>
-<img width="3840" height="2160" alt="download" src="https://github.com/user-attachments/assets/06774c98-7354-4c8e-a89e-c878817145b2" />
-<p align="center"><b>God of War III Remastered on PC, tuned for older and 2 GB graphics cards.</b><br>
-Runs on a GeForce GTX 750 Ti, with an anti-aliasing mode made for this game.</p>
-
-<p align="center">
   <a href="https://github.com/Mathziz/GOW3ReVulkan/releases/latest"><img src="https://img.shields.io/github/v/release/Mathziz/GOW3ReVulkan?label=latest&color=b31b1b" alt="Latest release"></a>
-  <a href="https://github.com/Mathziz/GOW3ReVulkan/releases"><img src="https://img.shields.io/github/downloads/Mathziz/GOW3ReVulkan/total?color=444" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux-444" alt="Windows 10/11 and Linux">
-  <a href="licenses/GPL-2.0-or-later.txt"><img src="https://img.shields.io/badge/license-GPL--2.0--or--later-444" alt="License: GPL-2.0-or-later"></a>
-</p>
 
-<p align="center"><b>English</b> · <a href="README.pt-BR.md">Português (Brasil)</a></p>
+  <p><strong>Native PC Rehook &amp; Vulkan Translation Layer for God of War III Remastered</strong><br>Engineered for legacy 2 GB GPUs (Maxwell 1st Gen) and modern Vulkan 1.3+ hardware alike.</p>
 
-## What is this?
+  <p>
+    <a href="https://github.com/Mathziz/GoW3ReVulkan/releases/latest"><img src="https://img.shields.io/github/v/release/Mathziz/GoW3ReVulkan?style=flat-square&label=release&color=b31b1b" alt="Latest release"></a>
+    <a href="https://github.com/Mathziz/GoW3ReVulkan/releases"><img src="https://img.shields.io/github/downloads/Mathziz/GoW3ReVulkan/total?style=flat-square&color=1E293B" alt="Downloads"></a>
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20Linux-1E293B?style=flat-square" alt="Windows 10/11 and Linux">
+    <img src="https://img.shields.io/badge/Vulkan-1.3%2B-1E293B?style=flat-square" alt="Vulkan 1.3+">
+    <a href="licenses/GPL-2.0-or-later.txt"><img src="https://img.shields.io/badge/license-GPL--2.0--or--later-1E293B?style=flat-square" alt="License: GPL-2.0-or-later"></a>
+  </p>
 
-[GOW3rehooked](https://github.com/cuesta4/GOW3rehooked) by cuesta4 lets you play **your own copy** of God of War III Remastered (PS4) natively on Windows and Linux. It is fast, but it needs a GTX 950 or newer, and older cards stop at `Create Vulkan device failed: -8`.
+  <p><a href="#english"><strong>English</strong></a> &nbsp;&nbsp;&middot;&nbsp;&nbsp; <a href="#pt-br"><strong>Português (Brasil)</strong></a></p>
 
-**This fork keeps everything from the original and makes it work on weaker PCs:**
+</div>
 
-| | What you get |
-| --- | --- |
-| 🖥️ **Older GPUs** | Runs on the GeForce GTX 750 Ti and other first-generation Maxwell cards. No more Vulkan error -8. |
-| 🧠 **2 GB of video memory** | Texture data leaves video memory once it is uploaded, and textures move to system RAM near the limit. This fixed the scene-change freezes measured on a GTX 750 Ti. |
-| ✨ **GoW3 AA** | Anti-aliasing that follows the game's real geometry. Smooth edges, sharp textures and HUD, at a fraction of MSAA's cost. |
-| 🎚️ **More settings** | Shadow quality (Off, Low, Medium, High), FXAA, CMAA2 and GoW3 AA x1, x2 and x4. |
-| ⌨️ **Keyboard and mouse** | In-game key prompts, Evade on Shift, an FPS counter (F10) and working F-key shortcuts. |
+---
+
+## English
+
+### Overview
+
+**GoW3ReVulkan** is a native Windows and Linux compatibility and Vulkan translation layer for **God of War III Remastered** (PS4), built upon [GOW3rehooked](https://github.com/cuesta4/GOW3rehooked) by cuesta4. While the upstream project targets GTX 950 and newer architectures—halting on older cards with `Create Vulkan device failed: -8`—GoW3ReVulkan strips unsupported device requirements at runtime and implements deterministic memory fallbacks so the game runs across both legacy and modern GPUs.
 
 > [!IMPORTANT]
-> **No game files are included.** You need your own copy of God of War III Remastered, European (CUSA01715) or American (CUSA01623) release, updated to version 1.02.
+> **No game files are distributed in this repository.** You must provide your own legally dumped copy of *God of War III Remastered*, European (`CUSA01715`) or American (`CUSA01623`) release, updated to version **1.02**.
 
-<p align="center">
-  <a href="https://github.com/Mathziz/GOW3ReVulkan/releases/latest">
-    <img src="assets/download-button.svg" alt="Download latest release" width="286" height="58">
-  </a>
-</p>
+### Current Features (Implemented)
 
-<p align="center"><img src="assets/screenshots/title-menu.png" alt="Title menu with the added Continue, Rehooked, Controls and Extras, and Quit Game entries" width="85%"></p>
-
-## Quick start
-
-1. **Download** the ZIP for your system from [Releases](https://github.com/Mathziz/GOW3ReVulkan/releases/latest): `…-Windows-x86_64.zip` or `…-Linux-x86_64.zip`.
-2. **Extract it into the game folder**, next to `eboot.bin`, and let it replace the files.
-3. **Run** `gow3.exe` on Windows or `./gow3.AppImage` on Linux. The first launches prepare the shaders behind a progress screen; after that the game starts fast.
-4. **Pick your settings** under **Rehooked** in the title menu. The table below has a good starting point.
-
-## Recommended settings
-
-| Your graphics card | Settings |
+| Feature | Technical Implementation |
 | --- | --- |
-| **2 GB** (GTX 750 Ti, GTX 950, GTX 1050) | Resolution **1080p** or **1440p**, MSAA **Off**, Post Effects **GoW3 AA x4**, Shadows **High**. Still short on FPS? Shadows **Medium**, or 1080p with Scaler **FSR 1** on a 1440p screen. |
-| **4 GB or more** | MSAA **2x** + **GoW3 AA x4**, or MSAA **4x** for the best thin edges (chains, ropes). |
+| **Legacy GPU Compatibility** | Runs on the GeForce GTX 750 Ti (1st-gen Maxwell) and other cards without hardware `sparseResidencyBuffer` or `samplerFilterMinmax`, eliminating Vulkan error `-8`. |
+| **2 GB VRAM Residency Control** | Releases staging texture uploads after transfer and spills inactive textures to system RAM near the heap budget, preventing scene-transition freezes on 2 GB cards. |
+| **Geometry-Aware Anti-Aliasing (GoW3 AA)** | Reads the game's depth buffer to trace true object silhouettes and blend edges (`x1`, `x2`, `x4`) without blurring textures, subtitles, or the HUD. |
+| **Expanded Graphics Pipeline** | Adds configurable shadow map resolution (`Off`, `Low`, `Medium`, `High`), `FXAA`, `CMAA2`, `AMD FSR 1`, and `Lanczos 2` scaling. |
+| **Native Keyboard, Mouse & Saves** | Dynamic in-game key prompts, `Left Shift` evade, built-in FPS overlay (`F10`), AOT/Lazy AOT shader pre-compilation, **64 manual save slots**, and save import from **shadPS4** / **SpartanPort**. |
+
+### Upcoming Official Release Roadmap (In Development)
+
+- **Adaptive GPU Tiering:** Automatic boot-time detection of GPU architecture, real physical VRAM budget (`VK_EXT_memory_budget`), and sparse memory support to dynamically calibrate texture eviction thresholds, staging cadence, and recommended graphics presets.
+- **Unified Settings Menu & Clean `_revulkan_` Directory:** Consolidating graphics, display, controls, cheats/patches, save tools, and diagnostics into a single tabbed menu, migrating `_rehooked_` to `_revulkan_`, and isolating caches/logs cleanly.
+- **Multi-Controller Icon Atlases:** Native **Xbox**, **PlayStation**, and **Nintendo Switch** button prompts with automatic controller detection via SDL3.
+- **AMD FidelityFX RCAS Sharpening Slider:** Dedicated contrast-adaptive sharpening pass (`0%`–`100%`) to restore crisp surface detail alongside `GoW3 AA` or `FSR 1`.
+- **Deterministic Auto-Benchmark Tool:** Built-in route replay mode outputting average FPS, `1%` / `0.1%` lows, `p50`/`p95`/`p99` frametimes, peak VRAM usage, and restage count.
+- **High-FPS Physics Stability (240 Hz+):** Engine `delta_time` audit and sub-step fixes to eliminate jump, cloth/chain, camera, and QTE anomalies at `120`–`240+` FPS.
+- **PE Binary Hardening:** Strict `W^X` (`PAGE_READWRITE` -> `PAGE_EXECUTE_READ`) memory transitions and complete Windows PE manifest/version metadata to minimize false-positive antivirus alerts.
+
+<div align="center">
+  <a href="https://github.com/Mathziz/GoW3ReVulkan/releases/latest"><img src="assets/download-button.svg" alt="Download latest release" width="272" height="55"></a>
+  <br><br>
+  <img src="assets/screenshots/title-menu.png" alt="Title menu" width="84%">
+</div>
+
+### GoW3 AA: Geometry-Driven Anti-Aliasing
+
+Post-process filters infer edges from color contrast, softening textures and UI elements. **GoW3 AA** reads the depth buffer that the game already generates for shadows and depth of field, traces true geometric silhouettes, and computes sub-pixel coverage along object borders.
+
+<div align="center">
+  <img src="assets/screenshots/gow3aa-comparison.png" alt="GoW3 AA comparison" width="88%">
+</div>
+
+Measured against an 8x8 supersampled reference on textured surfaces:
+
+| Anti-Aliasing Mode | Edge Error *(lower is better)* | Characteristics |
+| --- | --- | --- |
+| No Anti-Aliasing | 100% | Raw aliasing on silhouettes and specular edges |
+| MSAA 2x | 62% | Hardware 2-sample coverage; higher fillrate and VRAM cost |
+| **GoW3 AA (x1 / x2 / x4)** | **48%** | Sharp textures and HUD; `x4` adds extra smoothing on chains, ropes, and spikes |
+| MSAA 4x | 37% | Best sub-pixel thin-line stability; requires 4 GB+ VRAM at 1440p |
+
+### Quick Start & Recommended Profiles
+
+1. Download the archive for your OS from [Releases](https://github.com/Mathziz/GoW3ReVulkan/releases/latest) (`...-Windows-x86_64.zip` or `...-Linux-x86_64.zip`).
+2. Extract all files into your game directory alongside `eboot.bin`, overwriting existing files if updating.
+3. Launch `gow3.exe` (Windows) or `./gow3.AppImage` (Linux). Initial boots compile shaders behind a progress screen; subsequent launches start immediately.
+4. Press **F10** in-game to toggle the frame-rate counter.
+
+| GPU Class | Recommended Configuration |
+| --- | --- |
+| **2 GB VRAM** *(GTX 750 Ti, GTX 950, GTX 1050)* | **1080p** or **1440p**, MSAA **Off**, Post Effects **GoW3 AA x4**, Shadows **High** *(use Shadows **Medium** or **1080p + FSR 1** on a 1440p monitor for extra headroom)*. |
+| **4 GB+ VRAM** *(Modern discrete GPUs)* | MSAA **2x** + **GoW3 AA x4**, or MSAA **4x** for maximum sub-pixel edge stability on chains and ropes. |
 
 > [!WARNING]
-> Avoid **MSAA 4x at 1440p on 2 GB cards**: it needs more video memory than the card has, and a long session can freeze.
+> Avoid **MSAA 4x at 1440p on 2 GB graphics cards**—the render targets exceed physical VRAM capacity and can stall long sessions.
+> **Reference benchmark (GTX 750 Ti 2 GB + Core i5-6400):** **60 FPS** at 720p and **~46 FPS median** at 1440p with `MSAA Off` and `GoW3 AA x4`.
 
-Tested on a GeForce GTX 750 Ti 2 GB with a Core i5-6400: **60 FPS at 720p**, and **about 46 FPS at 1440p** with MSAA off and GoW3 AA x4 (median of a long session). Press **F10** in the game to see your own frame rate.
+### System Requirements
 
-## GoW3 AA: anti-aliasing made for this game
-
-Generic anti-aliasing filters guess where edges are from the colors, so they also blur textures, subtitles and the HUD. GoW3 AA asks the game instead. GOW3 already computes each pixel's distance to the camera for its shadows and depth of field, and GoW3 AA follows each object's real outline in that distance. Then it blends each edge pixel by how much of it the object covers, the same idea MSAA uses with its extra samples.
-
-![Edge comparison: no anti-aliasing, GoW3 AA x4, and a 16-sample reference, on three scenes from the game](assets/screenshots/gow3aa-comparison.png)
-
-Measured against 8×8 supersampling, on surfaces with the game's own textures:
-
-| Method | Edge error (lower is better) |
+| Component | Minimum / Supported Specification |
 | --- | --- |
-| No anti-aliasing | 100% |
-| MSAA 2x | 62% |
-| **GoW3 AA** | **48%** |
-| MSAA 4x | 37% |
+| **OS** | Windows 10 / 11 (x64) or Linux x86-64 |
+| **CPU** | Intel 4th-Gen Core (Haswell) or AMD Ryzen 1000+ (`x86-64-v3`: AVX2, BMI1/2, FMA, F16C, LZCNT, MOVBE). 6+ cores recommended. |
+| **NVIDIA GPU** | GeForce GTX 750 Ti (Maxwell 1st Gen) or newer |
+| **AMD GPU** | Radeon RX 5300 (RDNA 1) or newer *(Vega and Polaris: experimental)* |
+| **Intel GPU** | UHD Graphics *(experimental)*; Arc / Xe *(untested)* |
+| **System RAM / VRAM** | 16 GB RAM recommended · 2 GB VRAM minimum (`MSAA Off`/`2x`), 4 GB+ for `MSAA 4x` at 1440p |
+| **Vulkan Runtime** | Up-to-date driver supporting Vulkan 1.3 (`depthClipControl`, `pushDescriptor`, `conditionalRendering`). Missing `sparseResidencyBuffer` or `samplerFilterMinmax` features fall back automatically. |
+| **Game Build** | *God of War III Remastered* — `CUSA01715` (EU) or `CUSA01623` (US), version **1.02** |
 
-- **GoW3 AA**: the sharpest; smooths object outlines and creases.
-- **GoW3 AA x2**: smooths creases and thin edges more strongly.
-- **GoW3 AA x4**: x2 plus extra smoothing on thin geometry (chains, ropes, spikes). The recommended choice.
+<details>
+<summary><strong>Installation, Shortcuts &amp; Building from Source</strong></summary>
 
-It works with MSAA too: over MSAA 2x it blends less, and over MSAA 4x it leaves object outlines as MSAA drew them. Thin lines smaller than a pixel are the one place where MSAA still wins.
+- **Windows:** Extract `...-Windows-x86_64.zip` next to `eboot.bin` and run `gow3.exe` (`gow3_debug.cmd` for diagnostic dumps with **F9**). Runtime data lives in `_revulkan_/`.
+- **Linux:** Extract `...-Linux-x86_64.zip` next to `eboot.bin` and run `./gow3.AppImage` (`chmod +x gow3*.AppImage` if needed, or `APPIMAGE_EXTRACT_AND_RUN=1 ./gow3.AppImage` without FUSE).
+- **Shortcuts:** `Left Shift` Evade · `F10` FPS Counter · `F11` Fullscreen · `F8` Reload Controls · `F9` Debug Dump (in debug launcher) · `Ctrl + Shift + End` Quit.
+- **Building from Source:** Requires Clang/LLD, C++23 (`libstdc++ 14+` or MSVC STL), CMake, Ninja, NASM, Vulkan headers `1.4.328+`, `glslc`, `shaderc`, `glslang`, `SPIRV-Tools`, and `libunwind` (Linux). See [`.github/workflows/windows.yml`](.github/workflows/windows.yml).
 
-## Requirements
+</details>
 
-| Component | Requirement |
+### Credits & License
+
+- **[cuesta4](https://github.com/cuesta4/GOW3rehooked)** — Author of *GOW3rehooked*, on which this project is built.
+- **[SpartanPort](https://github.com/FelipePrado0/SpartanPort)** — Non-sparse residency execution approach and keyboard prompt design.
+- **[shadPS4](https://github.com/shadps4-emu/shadPS4)** — Orbis kernel, system libraries, and ELF/module loader foundation.
+- **kvicken** &amp; **Celogamez** — Original resolution and gameplay patches.
+- **Third-Party Libraries:** [SDL3](https://github.com/libsdl-org/SDL), [Dear ImGui](https://github.com/ocornut/imgui), [FFmpeg](https://ffmpeg.org), [AMD FidelityFX FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR), [Intel CMAA2](https://github.com/GameTechDev/CMAA2), [shaderc](https://github.com/google/shaderc), [glslang](https://github.com/KhronosGroup/glslang), [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools), [Zydis](https://github.com/zyantific/zydis), [Xbyak](https://github.com/herumi/xbyak), [xxHash](https://github.com/Cyan4973/xxHash), [Zstandard](https://github.com/facebook/zstd), [fmt](https://github.com/fmtlib/fmt), [magic_enum](https://github.com/Neargye/magic_enum), [stb](https://github.com/nothings/stb), [LibAtrac9](https://github.com/Thealexbarney/LibAtrac9), and [Cinzel](https://github.com/NDISCOVER/Cinzel).
+
+Licensed under the **GNU General Public License v2.0 or later** ([`licenses/GPL-2.0-or-later.txt`](licenses/GPL-2.0-or-later.txt)). *God of War* is a trademark of Sony Interactive Entertainment; this project is not affiliated with Sony Interactive Entertainment or Santa Monica Studio and contains no game code or assets.
+
+<div align="right"><a href="#english"><strong>&uarr; Back to top</strong></a></div>
+
+---
+
+<a id="pt-br"></a>
+## Português (Brasil)
+
+### Visão Geral
+
+**GoW3ReVulkan** é uma camada nativa de compatibilidade e tradução Vulkan para Windows e Linux dedicada a **God of War III Remastered** (PS4), construída sobre o [GOW3rehooked](https://github.com/cuesta4/GOW3rehooked) de cuesta4. Enquanto o projeto original exige placas GTX 950 ou superiores—falhando em GPUs mais antigas com `Create Vulkan device failed: -8`—o GoW3ReVulkan desativa requisitos não suportados em tempo de execução e aplica *fallbacks* determinísticos de memória para rodar tanto em hardware antigo quanto em placas modernas.
+
+> [!IMPORTANT]
+> **Nenhum arquivo do jogo está incluído neste repositório.** Você precisa da sua própria cópia legal de *God of War III Remastered*, versão europeia (`CUSA01715`) ou americana (`CUSA01623`), atualizada para a versão **1.02**.
+
+### Recursos Atuais (Implementados)
+
+| Recurso | Implementação Técnica |
 | --- | --- |
-| Operating system | Windows 10 or 11, or Linux x86-64 |
-| CPU | Intel 4th-generation Core (Haswell) or newer, or AMD Ryzen 1000 or newer (x86-64-v3: AVX2, BMI1/2, FMA, F16C, LZCNT, MOVBE). Six cores or more recommended. |
-| NVIDIA GPU | GeForce GTX 750 Ti (Maxwell, 1st generation) or newer |
-| AMD GPU | Radeon RX 5300 (RDNA 1) or newer. Vega and Polaris: experimental. |
-| Intel GPU | UHD Graphics: experimental. Arc and Xe: untested. |
-| Memory | 16 GB of RAM recommended |
-| Video memory | 2 GB: up to 1440p with MSAA off or 2x (see the settings above). 4 GB or more for MSAA 4x at 1440p. |
-| Game | God of War III Remastered, CUSA01715 (Europe) or CUSA01623 (America), version 1.02 |
+| **Compatibilidade com GPUs Antigas** | Roda na GeForce GTX 750 Ti (Maxwell de 1ª geração) e outras placas sem `sparseResidencyBuffer` ou `samplerFilterMinmax`, eliminando o erro Vulkan `-8`. |
+| **Controle de VRAM de 2 GB** | Libera dados de *staging* após o envio à GPU e move texturas inativas para a RAM do sistema próximo ao limite do heap, evitando travamentos nas trocas de cena em placas de 2 GB. |
+| **Anti-Aliasing Geométrico (GoW3 AA)** | Lê o buffer de profundidade do jogo para traçar silhuetas reais dos objetos e suavizar bordas (`x1`, `x2`, `x4`) sem borrar texturas, legendas ou o HUD. |
+| **Pipeline Gráfico Expandido** | Adiciona controle de resolução de sombras (`Off`, `Low`, `Medium`, `High`), `FXAA`, `CMAA2`, `AMD FSR 1` e `Lanczos 2`. |
+| **Teclado, Mouse e Saves Nativos** | Ícones dinâmicos de teclas na tela, esquiva no `Shift Esquerdo`, contador de FPS integrado (`F10`), pré-compilação AOT/Lazy AOT de shaders, **64 slots manuais de save** e importação de saves do **shadPS4** / **SpartanPort**. |
 
-Please update your graphics driver. The renderer needs Vulkan 1.3 with depth clip control, push descriptors and conditional rendering. On GPUs without sparse buffer residency or min/max sampler filtering, such as the GTX 750 Ti, the game switches those off and uses a fallback for each.
+### Roadmap do Próximo Lançamento Oficial (Em Desenvolvimento)
 
-## Installation
+- **Renderizador Adaptativo por GPU (*GPU Tiering*):** Detecção automática no boot da arquitetura da GPU, do orçamento real de VRAM (`VK_EXT_memory_budget`) e do suporte a memória esparsa para calibrar despejo de texturas, ritmo de *staging* e *presets* gráficos iniciais.
+- **Menu Unificado de Opções e Diretório `_revulkan_` Limpo:** Reunir gráficos, tela, controles, cheats/patches, gerenciamento de saves e diagnóstico em um único menu por abas, migrando `_rehooked_` para `_revulkan_` com caches e logs separados.
+- **Ícones para Múltiplos Controles:** Prompts nativos de **Xbox**, **PlayStation** e **Nintendo Switch** com detecção automática via SDL3.
+- **Slider de Nitidez AMD FidelityFX RCAS:** Passe dedicado de *sharpening* adaptativo (`0%`–`100%`) para recuperar detalhes finos em conjunto com `GoW3 AA` ou `FSR 1`.
+- **Ferramenta de Benchmark Automático:** Modo de replay determinístico de rota com relatório objetivo (FPS médio, `1%` / `0.1%` lows, percentis de *frametime* `p50`/`p95`/`p99`, pico de VRAM e contagem de *restages*).
+- **Estabilidade de Física em Alto FPS (240 Hz+):** Auditoria de `delta_time` e ajustes de *sub-step* no motor para eliminar anomalias em pulos, correntes/tecidos, câmera e QTEs a `120`–`240+` FPS.
+- **Hardening do Executável PE:** Transições estritas `W^X` (`PAGE_READWRITE` -> `PAGE_EXECUTE_READ`) e metadados/manifesto PE completos para minimizar falsos positivos no Windows Defender.
 
-### Windows
+<div align="center">
+  <a href="https://github.com/Mathziz/GoW3ReVulkan/releases/latest"><img src="assets/download-button.svg" alt="Baixar última versão" width="272" height="55"></a>
+  <br><br>
+  <img src="assets/screenshots/title-menu.png" alt="Menu inicial" width="84%">
+</div>
 
-1. Download `…-Windows-x86_64.zip` from [Releases](https://github.com/Mathziz/GOW3ReVulkan/releases/latest).
-2. Extract it into the game folder, next to `eboot.bin`:
+### GoW3 AA: Anti-Aliasing Baseado na Geometria
 
-   ```text
-   God of War III\
-   ├── eboot.bin
-   ├── sce_module\
-   ├── sce_sys\
-   ├── EXEC\ ...
-   ├── gow3.exe
-   ├── gow3_debug.cmd
-   ├── licenses\
-   └── _revulkan_\      the shader recipes; everything else is created on first launch
-   ```
+Filtros tradicionais de pós-processamento tentam adivinhar bordas pelo contraste de cores, borrando texturas e elementos de interface. O **GoW3 AA** consulta o buffer de profundidade que o próprio jogo calcula para sombras e profundidade de campo, acompanha o contorno real de cada objeto e mistura apenas os pixels de borda.
 
-3. Run `gow3.exe`.
+<div align="center">
+  <img src="assets/screenshots/gow3aa-comparison.png" alt="Comparação GoW3 AA" width="88%">
+</div>
 
-### Linux
+Medido contra referência *supersampled* 8x8 em superfícies texturizadas do jogo:
 
-1. Download `…-Linux-x86_64.zip` from [Releases](https://github.com/Mathziz/GOW3ReVulkan/releases/latest).
-2. Extract it into the game folder, next to `eboot.bin`.
-3. Run `./gow3.AppImage`. If your extractor dropped the executable bits, run `chmod +x gow3*.AppImage` first. On systems without FUSE, run `APPIMAGE_EXTRACT_AND_RUN=1 ./gow3.AppImage`.
-
-### Updating and uninstalling
-
-To update, extract the new ZIP over the old files. Your settings, saves and prepared shaders live in `_revulkan_` and stay as they are (a `_rehooked_` folder from an earlier build is renamed the first time the game starts). To uninstall, delete `gow3.exe` and `gow3_debug.cmd` (or the two AppImages) and `licenses`, and `_rehooked_` too if you don't want to keep your saves.
-
-| Path in `_revulkan_` | Contents |
-| --- | --- |
-| `settings/config.cfg` | Your Rehooked settings |
-| `saves/` | Your saves |
-| `cache/` | Prepared shaders |
-| `logs/gow3.log` | The log, for bug reports |
-
-## Settings
-
-Open **Rehooked** in the title menu. **Help** in Controls and Extras explains each option in the game too. Defaults are in bold.
-
-### Display
-
-| Option | Choices | What it does |
+| Método de Anti-Aliasing | Erro de Borda *(menor é melhor)* | Características |
 | --- | --- | --- |
-| Resolution | 480p, 720p, **1080p**, 1440p, 1800p, 4K | The resolution the game renders at. 1080p is the original. Higher looks sharper and needs more GPU power and video memory. |
-| Frame Rate | 30, 40, **60**, 120, 240, 480 FPS | The game keeps its normal speed at every rate. 40 FPS suits a 120 Hz or 240 Hz display, or VRR. |
-| Display Mode | Windowed, **Borderless**, Exclusive | Windowed: a resizable window. Borderless: full screen at the desktop's resolution. Exclusive: full screen, switching the display to the game's resolution and frame rate. |
-| VRR | **Off**, On | For G-SYNC and FreeSync displays, full screen only. |
-| VSync | **FIFO**, Mailbox, Off | FIFO: no tearing, more input lag. Mailbox: no tearing, less lag, more GPU work. Off: least lag, may tear. |
-| NVIDIA Reflex | **Off**, On | Lowers input lag when the GPU is the limit. Needs a compatible NVIDIA GPU and driver. |
+| Sem Anti-Aliasing | 100% | Serrilhado bruto em silhuetas e reflexos |
+| MSAA 2x | 62% | Amostragem 2x por hardware; maior custo de *fillrate* e VRAM |
+| **GoW3 AA (x1 / x2 / x4)** | **48%** | Texturas e HUD nítidos; `x4` adiciona suavização extra em correntes, cordas e espinhos |
+| MSAA 4x | 37% | Melhor estabilidade em linhas finas sub-pixel; exige 4 GB+ de VRAM em 1440p |
 
-### Graphics
+### Início Rápido e Perfis Recomendados
 
-| Option | Choices | What it does |
-| --- | --- | --- |
-| MSAA | Off, **2x**, 4x | The game's own edge smoothing. 2x is the original. Each step needs more GPU power and video memory. |
-| Texture Filtering | **Trilinear**, 4x, 8x, 16x | 4x to 16x anisotropic keeps textures sharp at steep angles, at a small GPU cost. |
-| Post Effects | **Off**, FXAA, CMAA2, GoW3 AA, GoW3 AA x2, GoW3 AA x4 | Edge smoothing after the image is drawn. FXAA is the lightest. CMAA2 keeps textures sharper. GoW3 AA follows the game's geometry (see above). |
-| Shadows | Off, Low, Medium, **High** | High is the original (2048 shadow maps). Medium and Low draw them at 1536 and 1024: faster, with softer shadow edges. Off removes the sun's shadows and saves the most GPU time. |
-| Scaler | **Bilinear**, FSR 1 / Lanczos 2 | How the image is resized to your display when the sizes differ. FSR 1 enlarges and Lanczos 2 shrinks with more detail. |
+1. Baixe o arquivo ZIP do seu sistema em [Releases](https://github.com/Mathziz/GoW3ReVulkan/releases/latest) (`...-Windows-x86_64.zip` ou `...-Linux-x86_64.zip`).
+2. Extraia todo o conteúdo na pasta do jogo, ao lado de `eboot.bin`, substituindo os arquivos existentes ao atualizar.
+3. Execute `gow3.exe` (Windows) or `./gow3.AppImage` (Linux). As primeiras execuções preparam os shaders atrás de uma barra de progresso; depois disso o jogo abre rapidamente.
+4. Pressione **F10** durante o jogo para exibir o contador de FPS.
 
-### Other
-
-| Option | Choices | What it does |
-| --- | --- | --- |
-| Skip Opening Logos | **Off**, On | Starts the game at the title menu. |
-| Skip Videos with X | Off, **On** | Press Cross to skip any video or cutscene. |
-| 4K Cinematics | **Off**, On | Plays your own 4K versions of the cinematics: files with the original names in `EXEC/CINEMATICS/4K`. |
-| Button Icons | **Auto**, PlayStation, Keyboard | The game's own prompts. Keyboard shows your keys and mouse buttons; Auto does so when no gamepad is connected at startup. |
-| Shader Mechanism | JIT, **AOT** | AOT prepares the shaders before you play, so stutter is rare. JIT translates each shader when it first appears, which can stutter. |
-| Shader Recompilation | Sync, **Async** | Async: no stutter, but an object can appear a moment late. Sync: nothing appears late, but a hitch is possible. |
-| Lazy AOT | Off, **On** | On: the first shader preparation is split over up to four launches. Off: it is done in one. |
-
-<details>
-<summary><b>Shaders prepared in advance (why the first launches show a progress screen)</b></summary>
-
-<br>
-
-A shader is a small program the graphics card runs to draw a surface or an effect. The game's shaders were written for the PS4's GPU, so each one has to be translated before your graphics card can run it. Emulators usually translate a shader the first time the game needs it, in the middle of gameplay, and that pause is the familiar shader stutter.
-
-GOW3rehooked translates the game's shaders before gameplay instead, behind a progress screen at startup (AOT, ahead of time, the default). The work is spread over up to four launches, so the first one isn't a long wait, and the results are saved for the next launches. JIT (just in time) stays active as a safety net for any shader the preparation didn't catch. Holding Esc, Circle or B on the preparation screen skips it, and the game then restarts once with JIT alone.
-
-<p align="center"><img src="assets/screenshots/shader-preparation.png" alt="Shader preparation screen with a progress bar and a hold-to-skip prompt" width="80%"></p>
-
-</details>
-
-<details>
-<summary><b>Controls, cheats and patches</b></summary>
-
-<br>
-
-You can play with a gamepad or with keyboard and mouse. Open **Controls and Extras** from the title menu or from the game's Options menu during play.
-
-- **Tools** schedules shader compilation, imports saves and restores the default Rehooked settings.
-- **Controls** remaps the gamepad and the keyboard and mouse.
-- **Cheats & Patches** holds the controller's vibration strength, cheats and visual patches.
-- **Help** explains each Rehooked setting.
-
-With the keyboard, **Evade** (L Shift by default) rolls Kratos toward the direction you move. Shortcuts: **F10** shows the frame rate, **F11** switches full screen, **F8** reloads the controls and **Ctrl + Shift + End** quits. The other F keys are free to bind to actions.
-
-| Option | What it does |
+| Classe de GPU | Configuração Recomendada |
 | --- | --- |
-| Vibration | Strength of the controller's vibration, from 0% (off) to **100%** (the game's own). |
-| Infinite Health / Magic / Item Meter / Rage of Sparta | The meter stays full. |
-| Max Red Orbs | Red orbs stay at the maximum, so every upgrade can be bought. |
-| Infinite Double Jumps | Kratos can jump again in the air as many times as you like. |
-| Unlock Chaos Difficulty | Chaos can be chosen in New Game without finishing the game first. |
-| Automatic QTE | Quick-time prompts answer themselves. |
-| Remove Motion Blur | Removes the blur on the camera and on fast-moving objects. |
-| Remove Depth of Field | Removes the background blur of cutscenes and close camera shots. |
+| **2 GB de VRAM** *(GTX 750 Ti, GTX 950, GTX 1050)* | **1080p** ou **1440p**, MSAA **Off**, Pós-Efeitos **GoW3 AA x4**, Sombras **High** *(use Sombras **Medium** ou **1080p + FSR 1** em monitor 1440p para folga extra)*. |
+| **4 GB ou mais de VRAM** *(GPUs dedicadas modernas)* | MSAA **2x** + **GoW3 AA x4**, ou MSAA **4x** para máxima estabilidade em bordas finas como correntes e cordas. |
 
-Every cheat and patch is off by default. Thanks to **SpartanPort** and **Celogamez** for developing, researching and porting them.
+> [!WARNING]
+> Evite **MSAA 4x em 1440p em placas de 2 GB**—os alvos de renderização ultrapassam a VRAM física e podem travar sessões longas.
+> **Benchmark de referência (GTX 750 Ti 2 GB + Core i5-6400):** **60 FPS** em 720p e **mediana de ~46 FPS** em 1440p com `MSAA Off` e `GoW3 AA x4`.
 
-<table>
-  <tr>
-    <td width="33%"><img src="assets/screenshots/controls.png" alt="Controls tab"></td>
-    <td width="33%"><img src="assets/screenshots/cheats-patches.png" alt="Cheats & Patches tab"></td>
-    <td width="33%"><img src="assets/screenshots/help.png" alt="Help tab"></td>
-  </tr>
-  <tr>
-    <td align="center">Controls</td>
-    <td align="center">Cheats &amp; Patches</td>
-    <td align="center">Help</td>
-  </tr>
-</table>
+### Requisitos do Sistema
 
-</details>
+| Componente | Especificação Mínima / Suportada |
+| --- | --- |
+| **Sistema Operacional** | Windows 10 / 11 (x64) ou Linux x86-64 |
+| **Processador (CPU)** | Intel Core de 4ª geração (Haswell) ou AMD Ryzen 1000+ (`x86-64-v3`: AVX2, BMI1/2, FMA, F16C, LZCNT, MOVBE). 6+ núcleos recomendados. |
+| **GPU NVIDIA** | GeForce GTX 750 Ti (Maxwell 1ª geração) ou superior |
+| **GPU AMD** | Radeon RX 5300 (RDNA 1) ou superior *(Vega e Polaris: experimental)* |
+| **GPU Intel** | UHD Graphics *(experimental)*; Arc / Xe *(não testado)* |
+| **RAM / VRAM** | 16 GB de RAM recomendados · 2 GB de VRAM mínimos (`MSAA Off`/`2x`), 4 GB+ para `MSAA 4x` em 1440p |
+| **Driver Vulkan** | Driver atualizado com suporte a Vulkan 1.3 (`depthClipControl`, `pushDescriptor`, `conditionalRendering`). Placas sem `sparseResidencyBuffer` ou `samplerFilterMinmax` usam *fallbacks* automáticos. |
+| **Versão do Jogo** | *God of War III Remastered* — `CUSA01715` (Europa) ou `CUSA01623` (América), versão **1.02** |
 
 <details>
-<summary><b>Menus and saves</b></summary>
+<summary><strong>Instalação, Atalhos e Compilação a partir do Código-Fonte</strong></summary>
 
-<br>
-
-Continue appears above New Game once you have a save and directly loads the latest. The game has 64 manual save slots here (32 originally). The save and load screens let you duplicate or delete saves, and Open Save Folder opens the selected save in your file manager.
-
-On first launch, the game offers to import existing saves from **shadPS4** or **SpartanPort**, American (`CUSA01623`) or European (`CUSA01715`). To import later, open **Controls and Extras → Tools → Import saves** from the title menu. If the automatic search doesn't find your saves, choose the `CUSA…` folder, its parent, or a save slot inside it.
-
-The Rehooked menus follow the game's text language, set in the game's Options menu.
-
-<table>
-  <tr>
-    <td width="50%"><img src="assets/screenshots/load-game.png" alt="Load Game screen"></td>
-    <td width="50%"><img src="assets/screenshots/save-game.png" alt="Save Game screen"></td>
-  </tr>
-</table>
+- **Windows:** Extraia `...-Windows-x86_64.zip` ao lado de `eboot.bin` e execute `gow3.exe` (`gow3_debug.cmd` para diagnóstico com **F9**). Os dados de execução ficam em `_revulkan_/`.
+- **Linux:** Extraia `...-Linux-x86_64.zip` ao lado de `eboot.bin` e execute `./gow3.AppImage` (`chmod +x gow3*.AppImage` se necessário, ou `APPIMAGE_EXTRACT_AND_RUN=1 ./gow3.AppImage` sem FUSE).
+- **Atalhos:** `Shift Esquerdo` Esquiva · `F10` Contador de FPS · `F11` Tela Cheia · `F8` Recarregar Controles · `F9` Dump de Debug · `Ctrl + Shift + End` Sair.
+- **Compilação:** Requer Clang/LLD, C++23 (`libstdc++ 14+` ou MSVC STL), CMake, Ninja, NASM, cabeçalhos Vulkan `1.4.328+`, `glslc`, `shaderc`, `glslang`, `SPIRV-Tools` e `libunwind` (Linux). Consulte [`.github/workflows/windows.yml`](.github/workflows/windows.yml).
 
 </details>
 
-## Troubleshooting
+### Créditos e Licença
 
-- **"EBOOT.BIN NOT FOUND"**: the launcher is not in the game folder. Put `gow3.exe` or `gow3.AppImage` next to `eboot.bin`.
-- **"YOUR GAME IS COMPRESSED"**: the folder holds a packaged game. Extract it first.
-- **"YOUR GAME IS NOT VERSION 1.02"**: install the game's 1.02 update, or check that it is the CUSA01715 or CUSA01623 release.
-- **The game freezes after a while on a 2 GB card**: lower MSAA (Off or 2x) or the resolution. Most freezes measured on 2 GB cards came from video memory over its limit.
-- **It crashed before the title menu**: the next launch offers to reset your settings. Answer Yes if the crashes began after you changed one.
-- **Restoring defaults**: open **Controls and Extras → Tools → Reset settings**, or delete `_revulkan_/settings/config.cfg`.
+- **[cuesta4](https://github.com/cuesta4/GOW3rehooked)** — Autor do *GOW3rehooked*, base sobre a qual este projeto foi construído.
+- **[SpartanPort](https://github.com/FelipePrado0/SpartanPort)** — Abordagem de execução sem *sparse buffer residency* e referência para os prompts de teclado.
+- **[shadPS4](https://github.com/shadps4-emu/shadPS4)** — Kernel Orbis, bibliotecas de sistema e carregador de módulos.
+- **kvicken** &amp; **Celogamez** — Patches originais de resolução e jogabilidade.
+- **Bibliotecas de Terceiros:** [SDL3](https://github.com/libsdl-org/SDL), [Dear ImGui](https://github.com/ocornut/imgui), [FFmpeg](https://ffmpeg.org), [AMD FidelityFX FSR 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR), [Intel CMAA2](https://github.com/GameTechDev/CMAA2), [shaderc](https://github.com/google/shaderc), [glslang](https://github.com/KhronosGroup/glslang), [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools), [Zydis](https://github.com/zyantific/zydis), [Xbyak](https://github.com/herumi/xbyak), [xxHash](https://github.com/Cyan4973/xxHash), [Zstandard](https://github.com/facebook/zstd), [fmt](https://github.com/fmtlib/fmt), [magic_enum](https://github.com/Neargye/magic_enum), [stb](https://github.com/nothings/stb), [LibAtrac9](https://github.com/Thealexbarney/LibAtrac9), and [Cinzel](https://github.com/NDISCOVER/Cinzel).
 
-## Reporting bugs
+Licensed under the **GNU General Public License v2.0 or later** ([`licenses/GPL-2.0-or-later.txt`](licenses/GPL-2.0-or-later.txt)). *God of War* is a trademark of Sony Interactive Entertainment; this project is not affiliated with Sony Interactive Entertainment or Santa Monica Studio and contains no game code or assets.
 
-Open an issue on the [Issues](https://github.com/Mathziz/GOW3ReVulkan/issues) page with `gow3.log`. A debug dump makes the problem much easier to fix:
-
-1. Start the game with `gow3_debug.cmd` on Windows, or `gow3_debug.AppImage` on Linux. It runs slower with diagnostics on.
-2. Reproduce the problem. If it is visual, press **F9** while it is on screen and wait for **DEBUG DUMP SAVED** in the bottom-left corner.
-3. Close the game, and attach `_revulkan_/logs/gow3.log` and the newest `gow3-<date>-<time>.zip` (or all its `.partN.zip` files).
-4. Say what happened, where in the game, your settings, and your CPU, GPU, driver and system.
-
-Please don't take reports about this fork to the shadPS4 developers or to the original GOW3rehooked.
-
-<details>
-<summary><b>Building from source</b></summary>
-
-<br>
-
-Use Clang and LLD, a C++23 standard library such as libstdc++ 14, CMake, Ninja, NASM, Vulkan headers 1.4.328 or newer, `glslc`, shaderc, glslang, SPIRV-Tools and libunwind. The [workflow](.github/workflows/windows.yml) lists the Ubuntu 24.04 packages. Run `bash build-fast.sh --release`, then `build-fast/Linux/Release/bin/gow3 --game-dir /path/to/game`.
-
-</details>
-
-## Credits
-
-- [cuesta4](https://github.com/cuesta4/GOW3rehooked), the author of GOW3rehooked, which this fork is built on. All the core work is theirs.
-- [SpartanPort](https://github.com/FelipePrado0/SpartanPort), whose way of running without sparse buffer residency this fork adapts, and whose launcher's keyboard prompts guided the in-game ones.
-- The [shadPS4](https://github.com/shadps4-emu/shadPS4) team, for the PS4 kernel, system library and loader work the system layer is built on.
-- kvicken, for the original resolution patches.
-- Third-party components: [SDL3](https://github.com/libsdl-org/SDL), [Dear ImGui](https://github.com/ocornut/imgui), [FFmpeg](https://ffmpeg.org), [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR), [Intel CMAA2](https://github.com/GameTechDev/CMAA2), [shaderc](https://github.com/google/shaderc) with [glslang](https://github.com/KhronosGroup/glslang) and [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools), [Zydis](https://github.com/zyantific/zydis), [Xbyak](https://github.com/herumi/xbyak), [xxHash](https://github.com/Cyan4973/xxHash), [Zstandard](https://github.com/facebook/zstd), [fmt](https://github.com/fmtlib/fmt), [magic_enum](https://github.com/Neargye/magic_enum), [stb](https://github.com/nothings/stb), [LibAtrac9](https://github.com/Thealexbarney/LibAtrac9) and the [Cinzel](https://github.com/NDISCOVER/Cinzel) typeface.
-
-## License
-
-GOW3rehooked is licensed under the GNU General Public License v2.0 or later. Third-party components keep their own licenses, and their texts are in [`licenses/`](licenses).
-
-God of War is a trademark of Sony Interactive Entertainment. This project is not affiliated with or endorsed by Sony Interactive Entertainment or Santa Monica Studio, and it contains no game code or assets.
-
-The software is provided as is, without warranty of any kind.
+<div align="right"><a href="#english"><strong>&uarr; Voltar ao topo / Back to top</strong></a></div>
