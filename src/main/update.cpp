@@ -35,12 +35,12 @@ namespace {
 // This fork (GTX 750 Ti and other GPUs without sparse buffer residency) updates from its own releases.
 constexpr std::wstring_view Repository = L"Mathziz/GOW3ReVulkan";
 constexpr std::string_view Program = "gow3.exe", DebugScript = "gow3_debug.cmd",
-                           Cache = "_rehooked_/shader_cache/recipes-hash2-aes.bin";
+                           Cache = "_revulkan_/cache/recipes-hash2-aes.bin";
 constexpr uint64_t MaxArchive = 128ull << 20, MaxContents = 256ull << 20;
 #ifdef GOW3_IVY_BRIDGE
-constexpr std::wstring_view Asset = L"GOW3rehooked-Windows-x86_64-AVX1.zip";
+constexpr std::wstring_view Asset = L"GOW3ReVulkan-Windows-x86_64-AVX1.zip";
 #else
-constexpr std::wstring_view Asset = L"GOW3rehooked-Windows-x86_64.zip";
+constexpr std::wstring_view Asset = L"GOW3ReVulkan-Windows-x86_64.zip";
 #endif
 
 [[noreturn]] void Fail(const std::string& what) { throw std::runtime_error(what); }
@@ -74,7 +74,7 @@ std::vector<uint8_t> Fetch(const std::wstring& url, uint64_t limit, DWORD step, 
     if (parts.dwExtraInfoLength) path.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
     const auto deadline = GetTickCount64() + total;
     // The system proxy settings apply; redirects (GitHub's asset CDN) stay on HTTPS.
-    const Internet session(WinHttpOpen(L"GOW3rehooked-updater/2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+    const Internet session(WinHttpOpen(L"GOW3ReVulkan-updater/2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                                        WINHTTP_NO_PROXY_BYPASS, 0));
     if (!session.handle || !WinHttpSetTimeouts(session.handle, int(step), int(step), int(step), int(step)))
         Fail(HostError("WinHttpOpen"));
@@ -234,7 +234,8 @@ void Install(std::vector<ZipFile> files, const fs::path& app, const std::functio
         for (const auto& file : files) {
             const fs::path relative(std::wstring(file.name.begin(), file.name.end())); // checked ASCII names
             const auto target = app / relative.lexically_normal();
-            if (file.name == Cache && fs::exists(target)) continue;
+            // The player's own recipes stay; a port folder still under its old name (not renamed yet) is not recreated beside it.
+            if (file.name == Cache && (fs::exists(target) || !fs::is_directory(app / PortDir::Root))) continue;
             auto folder = app;
             for (const auto& part : relative.parent_path()) PrepareFolder(folder /= part);
             const auto source = stage / relative.filename();
@@ -444,7 +445,7 @@ bool OfferAndInstall(const fs::path& app, const fs::path& game, std::wstring_vie
     CharUpperBuffW(folded.data(), DWORD(folded.size()));
     uint64_t hash = 14695981039346656037ull;
     for (const wchar_t c : folded) hash = (hash ^ c) * 1099511628211ull;
-    const HANDLE lock = CreateMutexW(nullptr, FALSE, std::format(L"Local\\GOW3rehooked-update-{:016x}", hash).c_str());
+    const HANDLE lock = CreateMutexW(nullptr, FALSE, std::format(L"Local\\GOW3ReVulkan-update-{:016x}", hash).c_str());
     if (!lock) return false;
     const auto wait = WaitForSingleObject(lock, 0);
     bool handled = false;

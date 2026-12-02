@@ -24,9 +24,19 @@ import (
 const repo = "Mathziz/GOW3ReVulkan" // this fork updates from its own releases
 const gameImage = "gow3.AppImage"
 const debugImage = "gow3_debug.AppImage"
-const cache = "_rehooked_/shader_cache/recipes-hash2-aes.bin"
+const cache = "_revulkan_/cache/recipes-hash2-aes.bin"
 
 var currentTag, assetName string
+
+// The port folder of a game directory: the game itself renames _rehooked_ to _revulkan_ when it starts, after this runs.
+func portDir(game string) string {
+	if st, err := os.Stat(filepath.Join(game, "_revulkan_")); err != nil || !st.IsDir() {
+		if old, err := os.Stat(filepath.Join(game, "_rehooked_")); err == nil && old.IsDir() {
+			return "_rehooked_"
+		}
+	}
+	return "_revulkan_"
+}
 var tagPattern = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)(?:\.([0-9]+))?(?:-(alpha|beta|rc)(?:\.([0-9]+))?)?$`)
 var license = regexp.MustCompile(`^licenses/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.txt$`)
 var digest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
@@ -171,7 +181,8 @@ func install(data []byte, image string, restart func() error) (err error) {
 			return fmt.Errorf("release entry conflicts with running AppImage: %s", name)
 		}
 		st, e := os.Lstat(target)
-		if name == cache && e == nil {
+		// The player's recipes stay, and a folder not renamed yet is not created beside the old one.
+		if name == cache && (e == nil || portDir(dir) != "_revulkan_") {
 			continue
 		}
 		// Refuse symlinked parents before installing through them.
@@ -337,7 +348,7 @@ func check(entry string) bool {
 	if json.Unmarshal(metadata, &latest) != nil || !newer(latest.Tag) {
 		return false
 	}
-	skip := filepath.Join(game, "_rehooked_", "settings", "skipped-release.txt")
+	skip := filepath.Join(game, portDir(game), "settings", "skipped-release.txt")
 	if ignored, _ := os.ReadFile(skip); string(ignored) == latest.Tag {
 		return false
 	}
