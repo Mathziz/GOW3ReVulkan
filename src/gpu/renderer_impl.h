@@ -1209,6 +1209,9 @@ struct Renderer::Impl {
     std::vector<std::pair<u64, u64>> submit_spans;
     std::unique_ptr<Regs> walk_regs;
     std::vector<VkImage> pend_w, pend_r, pend_wv;
+    std::unordered_map<GuestTex*, u64> uploaded_ver;  // mid-frame uploads by image: the version uploaded
+    std::unordered_set<GuestTex*> vs_uploaded;        // uploaded ones a vertex shader samples
+    std::unordered_set<u64> materialized_seq;         // lazy writes written back (by seq)
     static void SaveRegs(RegsBase& r) {
         std::copy_n(ctx, 0x400, r.ctx), std::copy_n(cb_extent, 8, r.cb_extent);
         r.db_extent = db_extent, r.index_size = index_size, r.instances = instances, r.index_base = index_base;

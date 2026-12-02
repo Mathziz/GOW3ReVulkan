@@ -1792,10 +1792,11 @@ void Renderer::Submit(std::span<const Segment> chain, const CpuRead& cpu, std::s
         std::vector<VkImage>&pend_w = r.pend_w, &pend_r = r.pend_r, &pend_wv = r.pend_wv;
         pend_w.clear(), pend_r.clear(), pend_wv.clear();
         // Mid-frame uploads the blocks left (Resync): once per image and version, before the first block that needs it.
-        std::unordered_map<Impl::GuestTex*, u64> uploaded;
+        auto& uploaded = r.uploaded_ver;
+        auto& vs_up = r.vs_uploaded;  // their upload ends with a full barrier
+        auto& materialized = r.materialized_seq;
         static std::vector<Impl::GuestTex*> up;  // Upload empties it
-        std::unordered_set<Impl::GuestTex*> vs_up;  // uploaded ones a vertex shader samples: their upload ends with a full barrier
-        std::unordered_set<u64> materialized;       // lazy writes written back (by seq)
+        uploaded.clear(), vs_up.clear(), materialized.clear();
         for (auto& b : r.blocks) vs_up.insert(b.resync_vs.begin(), b.resync_vs.end()), b.resync_vs.clear();
         for (auto& b : r.blocks) {
             for (auto [g, need] : b.resync)
