@@ -40,7 +40,7 @@ static const fs::path kGame = [] {  // the game folder, from GOW3_GAME_DIR
     std::free(dir);
     return game;
 }();
-static const fs::path kCache = kGame / "_rehooked_/shader_cache";
+static const fs::path kCache = kGame / "_revulkan_/cache";
 
 namespace Gpu {
 // Same layout as shader_recipes.cpp (the tool does not link it: its Key() needs the renderer).

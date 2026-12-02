@@ -111,7 +111,7 @@ Please update your graphics driver. The renderer needs Vulkan 1.3 with depth cli
    ├── gow3.exe
    ├── gow3_debug.cmd
    ├── licenses\
-   └── _rehooked_\      the shader recipes; everything else is created on first launch
+   └── _revulkan_\      the shader recipes; everything else is created on first launch
    ```
 
 3. Run `gow3.exe`.
@@ -124,14 +124,14 @@ Please update your graphics driver. The renderer needs Vulkan 1.3 with depth cli
 
 ### Updating and uninstalling
 
-To update, extract the new ZIP over the old files. Your settings, saves and prepared shaders live in `_rehooked_` and stay as they are. To uninstall, delete `gow3.exe` and `gow3_debug.cmd` (or the two AppImages) and `licenses`, and `_rehooked_` too if you don't want to keep your saves.
+To update, extract the new ZIP over the old files. Your settings, saves and prepared shaders live in `_revulkan_` and stay as they are (a `_rehooked_` folder from an earlier build is renamed the first time the game starts). To uninstall, delete `gow3.exe` and `gow3_debug.cmd` (or the two AppImages) and `licenses`, and `_rehooked_` too if you don't want to keep your saves.
 
-| Path in `_rehooked_` | Contents |
+| Path in `_revulkan_` | Contents |
 | --- | --- |
 | `settings/config.cfg` | Your Rehooked settings |
 | `saves/` | Your saves |
-| `shader_cache/` | Prepared shaders |
-| `gow3.log` | The log, for bug reports |
+| `cache/` | Prepared shaders |
+| `logs/gow3.log` | The log, for bug reports |
 
 ## Settings
 
@@ -252,7 +252,7 @@ The Rehooked menus follow the game's text language, set in the game's Options me
 - **"YOUR GAME IS NOT VERSION 1.02"**: install the game's 1.02 update, or check that it is the CUSA01715 or CUSA01623 release.
 - **The game freezes after a while on a 2 GB card**: lower MSAA (Off or 2x) or the resolution. Most freezes measured on 2 GB cards came from video memory over its limit.
 - **It crashed before the title menu**: the next launch offers to reset your settings. Answer Yes if the crashes began after you changed one.
-- **Restoring defaults**: open **Controls and Extras → Tools → Reset settings**, or delete `_rehooked_/settings/config.cfg`.
+- **Restoring defaults**: open **Controls and Extras → Tools → Reset settings**, or delete `_revulkan_/settings/config.cfg`.
 
 ## Reporting bugs
 
@@ -260,7 +260,7 @@ Open an issue on the [Issues](https://github.com/Mathziz/GOW3ReVulkan/issues) pa
 
 1. Start the game with `gow3_debug.cmd` on Windows, or `gow3_debug.AppImage` on Linux. It runs slower with diagnostics on.
 2. Reproduce the problem. If it is visual, press **F9** while it is on screen and wait for **DEBUG DUMP SAVED** in the bottom-left corner.
-3. Close the game, and attach `_rehooked_/gow3.log` and the newest `gow3-<date>-<time>.zip` (or all its `.partN.zip` files).
+3. Close the game, and attach `_revulkan_/logs/gow3.log` and the newest `gow3-<date>-<time>.zip` (or all its `.partN.zip` files).
 4. Say what happened, where in the game, your settings, and your CPU, GPU, driver and system.
 
 Please don't take reports about this fork to the shadPS4 developers or to the original GOW3rehooked.

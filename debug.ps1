@@ -3,8 +3,8 @@ param([string]$GameDirectory, [ValidateRange(1, 2)][int]$Level = 1, [switch]$Vul
       [ValidateSet('trace', 'debug', 'info', 'warning', 'error', 'critical', 'off')][string]$LogLevel)
 $ErrorActionPreference = 'Stop'
 if (!$GameDirectory) {
-    # Deployed in <game>\_rehooked_\tools.
-    $scriptGame = if ((Split-Path -Leaf (Split-Path -Parent $PSScriptRoot)) -eq '_rehooked_') { Split-Path -Parent (Split-Path -Parent $PSScriptRoot) } else { $PSScriptRoot }
+    # Deployed in <game>\_revulkan_\tools.
+    $scriptGame = if ((Split-Path -Leaf (Split-Path -Parent $PSScriptRoot)) -eq '_revulkan_') { Split-Path -Parent (Split-Path -Parent $PSScriptRoot) } else { $PSScriptRoot }
     $GameDirectory = if (Test-Path -LiteralPath (Join-Path $scriptGame 'gow3.exe')) { $scriptGame } else { $env:GOW3_GAME_DIR }
     if (!$GameDirectory) { throw 'Pass -GameDirectory or set GOW3_GAME_DIR to the game folder' }
 }

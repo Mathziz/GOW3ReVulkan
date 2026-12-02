@@ -2551,7 +2551,7 @@ int Run(const char* path, const char* out_path) {
 }
 } // namespace ShadowScan
 
-// Plan phase 1: the draw shadow (GOW3_DRAWLOG=1 -> _rehooked_/draws-*.bin) against the GPU-order replay of a
+// Plan phase 1: the draw shadow (GOW3_DRAWLOG=1 -> _revulkan_/logs/draws-*.bin) against the GPU-order replay of a
 // recording of the same run. Frames pair by the submit's chain heads, draws by packet address. Per draw it checks the
 // programs read from the ctx, the user data each ctx applied from its own stream (only registers the stage meta
 // references count) and the fixed state fields of the ctx against the registers the GPU would see.

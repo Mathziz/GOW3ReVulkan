@@ -19,12 +19,12 @@ $g = Start-Process -FilePath "$game\gow3.exe" -WorkingDirectory $game -PassThru
 if ($Seconds) { $null = $g.WaitForExit($Seconds * 1000) } else { $g.WaitForExit() }
 if (!$g.HasExited) { $null = $g.CloseMainWindow(); if (!$g.WaitForExit(8000)) { Stop-Process -Id $g.Id -Force } }
 $r.WaitForExit()
-$log = Get-ChildItem "$game\_rehooked_\draws-*.bin" -ErrorAction SilentlyContinue | Where-Object LastWriteTime -gt $start | Sort-Object LastWriteTime | Select-Object -Last 1
-$zip = Get-ChildItem "$game\_rehooked_\gow3-*.zip" -ErrorAction SilentlyContinue | Where-Object LastWriteTime -gt $start | Sort-Object LastWriteTime | Select-Object -Last 1
+$log = Get-ChildItem "$game\_revulkan_\logs\draws-*.bin" -ErrorAction SilentlyContinue | Where-Object LastWriteTime -gt $start | Sort-Object LastWriteTime | Select-Object -Last 1
+$zip = Get-ChildItem "$game\_revulkan_\logs\gow3-*.zip" -ErrorAction SilentlyContinue | Where-Object LastWriteTime -gt $start | Sort-Object LastWriteTime | Select-Object -Last 1
 $dump = $null
 if (!$log -and $zip) {  # the session's .dmp, stored whole in gow3-<stamp>.zip or in pieces .dmp.001... across its .partN.zip files
     $stem = $zip.Name -replace '(\.part\d+)?\.zip$'
-    Get-ChildItem "$game\_rehooked_\$stem.zip", "$game\_rehooked_\$stem.part*.zip" -ErrorAction SilentlyContinue | ForEach-Object { & tar -xf $_.FullName -C $dir }
+    Get-ChildItem "$game\_revulkan_\logs\$stem.zip", "$game\_revulkan_\logs\$stem.part*.zip" -ErrorAction SilentlyContinue | ForEach-Object { & tar -xf $_.FullName -C $dir }
     $dump = Get-Item (Join-Path $dir "$stem.dmp") -ErrorAction SilentlyContinue
     $pieces = Get-ChildItem (Join-Path $dir "$stem.dmp.*") -ErrorAction SilentlyContinue | Sort-Object Name
     if (!$dump -and $pieces) {

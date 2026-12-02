@@ -955,7 +955,7 @@ int wmain(int argc, wchar_t** argv) try {
         ReplayGaiaVoice(image, bank);
         return 0;
     }
-    const fs::path trace = argc >= 3 ? fs::path(argv[2]) : game / "_rehooked_/motionsound-60fps.txt";
+    const fs::path trace = argc >= 3 ? fs::path(argv[2]) : game / "_revulkan_/motionsound-60fps.txt";
     size_t fps_length{};
     const int trace_fps = argc == 4 ? std::stoi(argv[3], &fps_length) : ReferenceFps;
     if ((argc == 4 && fps_length != std::wstring_view(argv[3]).size()) ||

@@ -1,6 +1,6 @@
 param([string]$Name = 'cpu', [int]$Seconds = 10, [string]$Profiles = 'CPU')
 # Elevated: wpr in memory mode, fixed window, transcript instead of piping wpr's console.
-$logs = "$env:GOW3_GAME_DIR\_rehooked_"
+$logs = "$env:GOW3_GAME_DIR\_revulkan_\logs"
 $etl = Join-Path $logs "$Name.etl"
 if (Test-Path -LiteralPath $etl) { $etl = Join-Path $logs ("$Name-" + (Get-Date -Format 'HHmmss') + '.etl') }
 Start-Transcript -Path (Join-Path $logs "$Name-wpr.txt") -Force | Out-Null
