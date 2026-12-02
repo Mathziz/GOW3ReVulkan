@@ -43,7 +43,7 @@ const std::filesystem::path& EnsureSessionPathLocked() {
     Gow3::LocalTime(tm, now);
     char stamp[32];
     std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &tm);
-    const std::filesystem::path dir = PortDirectory();
+    const std::filesystem::path dir = PortDirectory() / PortDir::Logs;
     std::error_code ec;
     std::filesystem::path candidate = dir / std::format("{}-{}{}", ArchivePrefix, stamp, ArchiveExtension);
     for (u32 suffix = 2; std::filesystem::exists(candidate, ec) || std::filesystem::exists(PartPath(candidate, 1), ec); ++suffix)

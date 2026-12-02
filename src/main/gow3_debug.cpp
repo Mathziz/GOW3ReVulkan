@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // gow3_debug (Linux): ships beside gow3 and starts it with GOW3_DEBUG=1, which turns on every diagnostic that keeps the game
-// playable (debug/debug.h), so a user produces the log (_rehooked_/gow3.log), the frame recording, the long-frame samples,
+// playable (debug/debug.h), so a user produces the log (_revulkan_/logs/gow3.log), the frame recording, the long-frame samples,
 // the light log and the exploded-vertex records without setting environment variables. Command-line arguments are passed on.
 // Windows uses gow3_debug.cmd.
 #include <cstdio>

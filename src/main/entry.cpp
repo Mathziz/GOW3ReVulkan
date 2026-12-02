@@ -113,7 +113,7 @@ int Gow3Run(const Gow3PathChar* executable_directory, const Gow3PathChar* game_d
             Window::ReportStartupError(packaged ? Window::StartupError::Packaged : Window::StartupError::NoGame);
         }
         const auto app = PreparePortDirectory(game);
-        log_path = app / "gow3.log";
+        log_path = app / PortDir::Logs / "gow3.log";
         // The processes this one starts again (after a crash, a settings change) get no --debug: the variable carries the mode.
         if (DebugEnabled()) {
 #ifdef _WIN32

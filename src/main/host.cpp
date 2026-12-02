@@ -115,7 +115,12 @@ std::filesystem::path PreparePortDirectory(const std::filesystem::path& game) {
         throw std::runtime_error("Cannot find eboot.bin in " + root.string());
     MigratePortDirectory(root);
     const auto port = PortRoot(root);
+    std::error_code error;
+    // The recipes and compiled shaders of a _rehooked_ install keep their place under the new name.
+    if (std::filesystem::is_directory(port / PortDir::LegacyShaderCache, error) && !std::filesystem::exists(port / PortDir::ShaderCache, error))
+        std::filesystem::rename(port / PortDir::LegacyShaderCache, port / PortDir::ShaderCache, error);
     std::filesystem::create_directories(port / PortDir::Settings);
+    std::filesystem::create_directories(port / PortDir::Logs);
     port_dir = port;
     return port;
 }

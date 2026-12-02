@@ -62,7 +62,7 @@ public:
         auto* font = UI::g_font_cinzel ? UI::g_font_cinzel : ImGui::GetFont();
         auto* body = UI::g_font_body ? UI::g_font_body : font;
         // The folder only: a large dump is split into several .zip parts.
-        static const std::string folder = PortDirectory().filename().string() + "/";
+        static const std::string folder = (PortDirectory().filename() / PortDir::Logs).generic_string() + "/";
         const char* title = UI::Tr(done ? "Debug dump saved" : "Saving debug dump");
         const char* note = done ? folder.c_str() : UI::Tr("Don't close the game");
 

@@ -136,7 +136,7 @@ constexpr const char* JitOnceVariable = "GOW3_JIT_ONCE";
     }
     const auto error = HostError("Start replacement game");
     Log(error);
-    try { FlushLog(PortDirectory() / "gow3.log"); } catch (...) {}
+    try { FlushLog(PortDirectory() / PortDir::Logs / "gow3.log"); } catch (...) {}
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, Tr("Could not restart the game"), error.c_str(), window);
     ExitImmediately(1);
 }

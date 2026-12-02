@@ -26,10 +26,10 @@ inline void LocalTime(std::tm& tm, std::time_t now) { localtime_r(&now, &tm); }
 #endif
 bool ReplaceFile(const std::filesystem::path& source, const std::filesystem::path& destination);
 [[noreturn]] void ExitImmediately(int status);
-// Port directory beside eboot.bin and its folders, each created by its first writer. The logs and diagnostic recordings
-// (gow3.log, frames-*.bin, video traces) are files in the Root itself; everything a debug run dumps goes under Dumps.
+// Port directory beside eboot.bin and its folders, each created by its first writer (Logs by PreparePortDirectory). The log and
+// the debug recordings (gow3.log, debug dump archives, draw shadows) are files in Logs; what a debug run dumps goes under Dumps.
 namespace PortDir {
-inline constexpr const char *Root = "_revulkan_", *Legacy = "_rehooked_", *Settings = "settings", *ShaderCache = "shader_cache", *Saves = "saves",
+inline constexpr const char *Root = "_revulkan_", *Legacy = "_rehooked_", *Settings = "settings", *ShaderCache = "cache", *LegacyShaderCache = "shader_cache", *Logs = "logs", *Saves = "saves",
                             *Screenshots = "screenshots", *Dumps = "dumps", *Home = "guest_home";
 }
 std::filesystem::path ExecutableDirectory();

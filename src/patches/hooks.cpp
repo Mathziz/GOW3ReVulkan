@@ -641,7 +641,7 @@ void PS4_SYSV_ABI BuildLightArray(uintptr_t lights) {
 
 // Rendering diagnostic hooks.
 // TEMP shadow trace (GOW3_SHADOW=1): texture lifetime and level loading without touching the frame. Hooks append
-// 64-byte records to a lock-free ring; a separate thread drains it to _rehooked_/shadow-<time>.bin every 5 ms
+// 64-byte records to a lock-free ring; a separate thread drains it to _revulkan_/logs/shadow-<time>.bin every 5 ms
 // and adds a tick every 100 ms (engine frame counter, section loading flag and depth).
 namespace Shadow {
 enum Kind : u32 { View = 1, Rebase, Release, GpuMove, SectionOpen, WadOpen, Tick };
@@ -1740,7 +1740,7 @@ void InstallHooks(Core::Module& eboot, const Config& config) {
                                        {0x1f1540, reinterpret_cast<const void*>(Shadow::GpuMemmove)},
                                        {0x1f5b90, reinterpret_cast<const void*>(Shadow::OpenSection)}});
         Shadow::ring = new Shadow::Slot[Shadow::kSlots]();
-        Shadow::file_path = PortDirectory() / std::format("shadow-{:%Y%m%d-%H%M%S}.bin",
+        Shadow::file_path = PortDirectory() / PortDir::Logs / std::format("shadow-{:%Y%m%d-%H%M%S}.bin",
                                                           std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
         Shadow::drain_thread = std::jthread(Shadow::Drain);
     }
@@ -1758,7 +1758,7 @@ void InstallHooks(Core::Module& eboot, const Config& config) {
                                        {0x23a380, reinterpret_cast<const void*>(DrawShadow::DispatchDirect)},
                                        {0x1a2aa0, reinterpret_cast<const void*>(DrawShadow::SubmitFrame)}});
         DrawShadow::ring = new DrawShadow::Slot[DrawShadow::kSlots]();
-        DrawShadow::file_path = PortDirectory() / std::format("draws-{:%Y%m%d-%H%M%S}.bin",
+        DrawShadow::file_path = PortDirectory() / PortDir::Logs / std::format("draws-{:%Y%m%d-%H%M%S}.bin",
                                                               std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));
         DrawShadow::drain_thread = std::jthread(DrawShadow::Drain);
     }

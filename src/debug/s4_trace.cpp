@@ -318,7 +318,7 @@ void Install() {
 #endif
 
 void Start() {
-    report_path = PortDirectory() / "s4-gpu-written.txt";
+    report_path = PortDirectory() / PortDir::Logs / "s4-gpu-written.txt";
 #ifdef _WIN32
     AddVectoredExceptionHandler(1, OnFault);
 #endif
