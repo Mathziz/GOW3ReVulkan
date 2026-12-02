@@ -1,4 +1,4 @@
-<h1 align="center">GOW3rehooked · Vulkan -8 fix and support for older GPUs
+<h1 align="center">GoW3ReVulkan · Vulkan -8 fix and support for older GPUs
 </h1>
 
 <p align="center"><b>God of War III Remastered on PC, tuned for older and 2 GB graphics cards.</b><br>
