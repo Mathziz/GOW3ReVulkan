@@ -89,11 +89,32 @@ namespace {
 std::filesystem::path port_dir;
 }
 
+std::filesystem::path PortRoot(const std::filesystem::path& game) {
+    std::error_code error;
+    if (!std::filesystem::is_directory(game / PortDir::Root, error) && std::filesystem::is_directory(game / PortDir::Legacy, error))
+        return game / PortDir::Legacy;
+    return game / PortDir::Root;
+}
+
+void MigratePortDirectory(const std::filesystem::path& game) {
+    std::error_code error;
+    if (!std::filesystem::is_directory(game / PortDir::Legacy, error)) return;
+    if (std::filesystem::exists(game / PortDir::Root, error)) {
+        // A release ZIP extracted over an old install brings a Root with the shipped recipes only: the old folder replaces it.
+        for (const char* used : {PortDir::Settings, PortDir::Saves, PortDir::Home, PortDir::Logs})
+            if (std::filesystem::exists(game / PortDir::Root / used, error)) return;
+        std::filesystem::remove_all(game / PortDir::Root, error);
+        if (error) return;
+    }
+    std::filesystem::rename(game / PortDir::Legacy, game / PortDir::Root, error);  // one rename: nothing is half moved
+}
+
 std::filesystem::path PreparePortDirectory(const std::filesystem::path& game) {
     const auto root = std::filesystem::absolute(game).lexically_normal();
     if (!std::filesystem::is_regular_file(root / "eboot.bin"))
         throw std::runtime_error("Cannot find eboot.bin in " + root.string());
-    const auto port = root / PortDir::Root;
+    MigratePortDirectory(root);
+    const auto port = PortRoot(root);
     std::filesystem::create_directories(port / PortDir::Settings);
     port_dir = port;
     return port;

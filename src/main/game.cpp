@@ -90,6 +90,10 @@ int main(int count, char** args) {
 #endif
         if (!valid || int(inspect) + int(validate_runtime) > 1)
             throw std::runtime_error(usage);
+#ifdef _WIN32
+        // A restart waits for its parent below: the old folder is still in use until then.
+        if (!parent && !inspect && !validate_runtime) Gow3::MigratePortDirectory(game);
+#endif
         Gow3::UI::InitializeTextLanguage(game);
 #if !defined(_WIN32) || defined(GOW3_RELEASE_TAG)
         if (!update_tag.empty()) Gow3::Window::OfferUpdate(update_tag);
@@ -104,6 +108,7 @@ int main(int count, char** args) {
             CloseHandle(parent);
             if (result == WAIT_OBJECT_0) return 0;
             if (result != WAIT_OBJECT_0 + 1) throw std::runtime_error(Gow3::HostError("Wait for previous game"));
+            if (!inspect && !validate_runtime) Gow3::MigratePortDirectory(game);
         }
         if (!parent && !inspect && !validate_runtime) {
             // The runtime DLL, launchers and update stand-in of v0.1.5 to v0.2.1, which antiviruses flagged.

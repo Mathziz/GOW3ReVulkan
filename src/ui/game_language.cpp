@@ -33,7 +33,7 @@ GameLanguage StartupTextLanguage() { return launch_language; }
 
 void InitializeTextLanguage(const std::filesystem::path& game) {
     auto selected = ConsoleLanguage(EmulatorSettings.GetConsoleLanguage()).value_or(GameLanguage::English);
-    const auto file = game / PortDir::Root / PortDir::Saves / "USERDATA" / "SAVEDATA";
+    const auto file = PortRoot(game) / PortDir::Saves / "USERDATA" / "SAVEDATA";
     std::ifstream prefs(file, std::ios::binary);
     // The 1.02 preferences record is 32 bytes. Version 10 stores the text language at byte 12,
     // followed by the spoken language at byte 13.

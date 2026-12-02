@@ -29,10 +29,14 @@ bool ReplaceFile(const std::filesystem::path& source, const std::filesystem::pat
 // Port directory beside eboot.bin and its folders, each created by its first writer. The logs and diagnostic recordings
 // (gow3.log, frames-*.bin, video traces) are files in the Root itself; everything a debug run dumps goes under Dumps.
 namespace PortDir {
-inline constexpr const char *Root = "_rehooked_", *Settings = "settings", *ShaderCache = "shader_cache", *Saves = "saves",
+inline constexpr const char *Root = "_revulkan_", *Legacy = "_rehooked_", *Settings = "settings", *ShaderCache = "shader_cache", *Saves = "saves",
                             *Screenshots = "screenshots", *Dumps = "dumps", *Home = "guest_home";
 }
 std::filesystem::path ExecutableDirectory();
+// The port directory of `game`: Root, or Legacy while a migration could not rename it (folder in use). Writes nothing.
+std::filesystem::path PortRoot(const std::filesystem::path& game);
+// Renames Legacy to Root when Root is absent or holds nothing but shipped files (settings, saves and guest_home move with it). Before anything opens a file there.
+void MigratePortDirectory(const std::filesystem::path& game);
 // Port directory of the game, with its settings and logs folders.
 std::filesystem::path PreparePortDirectory(const std::filesystem::path& game);
 const std::filesystem::path& PortDirectory();

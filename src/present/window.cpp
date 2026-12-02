@@ -52,7 +52,7 @@ enum class ToolRequest : Sint32 { Import, Reset };
 Frontend::WindowSDL input_window;
 
 void SaveRestartSettings(const std::filesystem::path& game, const Config& config) {
-    const auto path = game / PortDir::Root / PortDir::Settings / "config.cfg";
+    const auto path = PortRoot(game) / PortDir::Settings / "config.cfg";
     const bool mechanism_changed = LoadConfig(path).shader_mechanism != config.shader_mechanism;
     SaveMenuConfig(path, config);
     if (mechanism_changed) ResetAotCooldown();
@@ -354,7 +354,7 @@ void AskAfterCrash(const std::filesystem::path& game_directory) {
                               Tr("No keeps your settings and starts the game normally.")}, true});
     std::error_code error;
     if (answer == Prompt::Answer::Yes)
-        std::filesystem::remove(game_directory / PortDir::Root / PortDir::Settings / "config.cfg", error);
+        std::filesystem::remove(PortRoot(game_directory) / PortDir::Settings / "config.cfg", error);
     EndLaunch();
 #ifdef _WIN32
     const auto executable = ExecutableDirectory() / L"gow3.exe";

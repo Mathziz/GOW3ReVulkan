@@ -386,7 +386,7 @@ bool Check(const fs::path& app, const fs::path& game, const Version& current) {
     const auto release = LatestRelease();
     if (!release) return false;
     const auto version = ParseVersion(release->tag);
-    const auto skipped = game / L"_rehooked_" / L"settings" / L"skipped-release.txt";
+    const auto skipped = PortRoot(game) / PortDir::Settings / "skipped-release.txt";
     if (!version || *version <= current || ReadText(skipped) == release->tag) return false;
     Offer offer(app, game, release->tag);
     const auto answer = offer.Answer();
