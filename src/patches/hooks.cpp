@@ -5,7 +5,6 @@
 #include "ui/game_language.h"
 #include "ui/translation.h"
 #include "debug/dump_archive.h"
-#include "gpu/device.h"
 #include "gpu/gpu_thread.h"
 #include "ui/controls_ui.h"
 #include "patches/extras.h"
@@ -941,12 +940,11 @@ std::jthread drain_thread;
 
 // Title menu hooks.
 // Title menu: entries added to the `mainShell` script of SHELL.WAD in memory (research/menu-inicial-script.md). The script is a state
-// machine run by a bytecode VM. The title menu and ReVulkan submenu reuse the ten-row UIVideosSubmenuAG list group.
+// machine run by a bytecode VM. The title menu reuses the ten-row UIVideosSubmenuAG list group.
 namespace TitleMenu {
-constexpr u32 kQuitTarget = 0xffffff00, kBackTarget = 0xfffffe00, kPageNextTarget = 0xfffffd00, kOptionsTarget = 0xfffffc00, kSettingTarget = 0xfffe0000,
-              kMoveTarget = 0xfffd0000, kFirstItemTarget = 0xfffffb00, kBeforeNewGameTarget = 0xfffffa00, kContinueTarget = 0xfffff900,
+constexpr u32 kQuitTarget = 0xffffff00, kOptionsTarget = 0xfffffc00, kFirstItemTarget = 0xfffffb00, kBeforeNewGameTarget = 0xfffffa00, kContinueTarget = 0xfffff900,
               kRefreshContinueTarget = 0xfffff800;
-constexpr u32 kMainShellSize = 0xc1e0, kRows = 10, kRowSize = 192, kLabelSize = 96;
+constexpr u32 kMainShellSize = 0xc1e0, kRows = 10, kLabelSize = 96;
 constexpr u32 kResidentSize = 0x132fe, kBrightnessState = 0x193c;
 constexpr u32 kTurnOnState = 0xe4, kMainState = 0xf8, kNewGameState = 0x114, kLoadState = 0x148, kTreasuresState = 0x1c8;
 // Load: X requests the load; 0x14b comes with 1 when it starts and 0 when it ends (the body, from the jz on, runs only for 0);
@@ -954,8 +952,7 @@ constexpr u32 kTurnOnState = 0xe4, kMainState = 0xf8, kNewGameState = 0x114, kLo
 constexpr u32 kLoadHandler = 0xe6b, kLoadClosedHandler = 0xe9a, kLoadClosedJump = 0xea8, kLoadClosedEnd = 0xece, kGameStartHandler = 0xecf;
 constexpr u32 kMainItemSize = 0x34, kReVulkanState = kMainShellSize - 4,
               kQuitState = kReVulkanState + kMainItemSize, kContinueState = kQuitState + kMainItemSize,
-              kContinueLoadState = kContinueState + kMainItemSize,
-              kSettingsState = kContinueLoadState + 0x40, kFirstRow = kSettingsState + 0x1c;
+              kContinueLoadState = kContinueState + kMainItemSize, kContinueLoadSize = 0x40;
 enum MainRow : u32 { ContinueRow, NewGameRow, LoadRow, OptionsRow, TreasuresRow, ReVulkanRow, QuitRow, kMainRows };
 constexpr const char* kMainLabels[kMainRows] = {
     "Continue", "[msg_A[8001]]", "[msg_A[8002]]", "[msg_A[8003]]", "[msg_A[8004]]", "ReVulkan", "[msg_A[4012]]",
@@ -964,8 +961,6 @@ constexpr char kSelectClip[] = "menuItem0Select";
 constexpr std::string_view kOptionsLabel = "ReVulkan"; // the row that opens the options screen, here and in the pause options
 // String pool offsets (from the code base) already in the script.
 constexpr u32 kMainGroup = 0x8b5d, kVideosGroup = 0x8bfc, kHelpSelect = 0x973c, kHelpText = 0x974a; // the button help line: Select / Select + Back
-// The game's rows are single strings with proportional text and scale as a whole on focus.
-constexpr float kSpacePixels = 11.6f, kColumnPixels = 450.f, kMaxValueWidth = 344.f;
 using InitFn = void(PS4_SYSV_ABI*)(u8*);
 using GotoFn = void(PS4_SYSV_ABI*)(u8*, u32);
 InitFn original_init;
@@ -976,151 +971,11 @@ u32 main_labels_at{}, main_clips_at{}, main_initial_target{}, options_label_at{}
 bool continue_available{};
 UI::GameLanguage menu_language{};
 
-enum Option : u32 { Resolution, Fps, DisplayModeOption, Vrr, Vsync, Reflex, Msaa, Filtering, PostEffects, Scaler, ShadowsOption,
-                    SkipIntro, SkipVideos, Cinematics4K, ButtonIconsOption, Mechanism, Recompilation, LazyAot, OptionCount, Empty = OptionCount };
-struct Setting {
-    std::string_view label;
-    std::span<const std::string_view> values;
-    u32 index;
-    float width;
-};
-constexpr std::string_view resolutions[]{"480p", "720p", "1080p", "1440p", "1800p", "4K"}, frame_rates[]{"30 FPS", "40 FPS", "60 FPS", "120 FPS", "240 FPS", "480 FPS"},
-    display_modes[]{"Windowed", "Borderless", "Exclusive"}, vsync_modes[]{"FIFO", "Mailbox", "Off"}, on_off[]{"Off", "On"},
-    msaa[]{"Off", "2x", "4x"}, filtering[]{"Trilinear", "4x", "8x", "16x"}, anti_aliasing[]{"Off", "FXAA", "CMAA2", "GoW3 AA", "GoW3 AA x2", "GoW3 AA x4"},
-    shadow_levels[]{"Off", "Low", "Medium", "High"},
-    scalers[]{"Bilinear / Bilinear", "FSR 1 / Lanczos 2"},
-    compilation[]{"Sync", "Async"}, mechanisms[]{"JIT", "AOT"}, button_icons[]{"Auto", "PlayStation", "Keyboard"};
-Setting settings[OptionCount]{
-    {"Resolution", resolutions, 2, 201}, {"Frame Rate", frame_rates, 2, 206}, {"Display Mode", display_modes, 1, 237},
-    {"VRR", on_off, 0, 80}, {"VSync", vsync_modes, 0, 106}, {"NVIDIA Reflex", on_off, 0, 260},
-    {"MSAA", msaa, 1, 106}, {"Texture Filtering", filtering, 0, 319}, {"Post Effects", anti_aliasing, 0, 235},
-    {"Scaler", scalers, 0, 116}, {"Shadows", shadow_levels, 3, 158},
-    {"Skip Opening Logos", on_off, 0, 350}, {"Skip Videos with X", on_off, 0, 330}, {"4K Cinematics", on_off, 0, 260},
-    {"Button Icons", button_icons, 0, 236},
-    {"Shader Mechanism", mechanisms, 0, 338}, {"Shader Recompilation", compilation, 0, 400}, {"Lazy AOT", on_off, 0, 175}
-};
-constexpr Option pages[][kRows - 1]{
-    {Resolution, Fps, DisplayModeOption, Vrr, Vsync, Reflex, Empty, Empty, Empty},
-    {Msaa, Filtering, PostEffects, Scaler, ShadowsOption, Empty, Empty, Empty, Empty},
-    {SkipIntro, SkipVideos, Cinematics4K, ButtonIconsOption, Mechanism, Recompilation, LazyAot, Empty, Empty}
-};
-constexpr std::string_view page_names[]{"Display", "Graphics", "Other"};
-constexpr float page_widths[]{198.f, 234.f, 181.f};
-constexpr u32 kPageCount = std::size(pages);
-u32 row_at[kRows], page{};
-std::array<u32, OptionCount> initial_indices{};
-Config initial_config;
-
-bool Selectable(u32 row) {
-    if (row == kRows - 1) return true;
-    const Option option = pages[page][row];
-    return option != Empty && (option != LazyAot || settings[Mechanism].index == u32(ShaderMechanism::Aot)) &&
-           (option != Vrr || settings[DisplayModeOption].index != u32(Gow3::DisplayMode::Windowed)) &&
-           (option != Reflex || Vulkan::Get().reflex);
-}
-float ValueWidth(std::string_view value) {
-    constexpr std::pair<std::string_view, float> widths[]{
-        {"480p", 84}, {"720p", 81}, {"1080p", 99}, {"1440p", 98}, {"1800p", 99}, {"4K", 48},
-        {"30 FPS", 120}, {"40 FPS", 121}, {"60 FPS", 120}, {"120 FPS", 133}, {"240 FPS", 141}, {"480 FPS", 142},  // digits + an estimated 77 for " FPS"
-        {"Windowed", 196}, {"Borderless", 209}, {"Exclusive", 180}, {"FIFO", 84}, {"Mailbox", 153},
-        {"Off", 67}, {"On", 57}, {"2x", 42}, {"4x", 43}, {"8x", 43}, {"16x", 57},
-        {"Trilinear", 178}, {"CMAA2", 129}, {"FXAA", 104}, {"GoW3 AA", 172}, {"GoW3 AA x2", 228}, {"GoW3 AA x4", 228}, {"Low", 81}, {"Medium", 150}, {"High", 88}, {"Bilinear / Bilinear", 344}, {"FSR 1 / Lanczos 2", 305},
-        {"Sync", 92}, {"Async", 114}, {"JIT", 50}, {"AOT", 77}, {"Auto", 92}, {"PlayStation", 222}, {"Keyboard", 196},
-    };
-    const auto it = std::ranges::find(widths, value, &std::pair<std::string_view, float>::first);
-    return it != std::end(widths) ? it->second : kMaxValueWidth;
-}
-float LocalizedWidth(std::string_view localized, std::string_view source, float width) {
-    if (localized == source) return width;
-    float result{};
-    for (unsigned char c : localized) {
-        if (c < 0x80) result += c == ' ' ? kSpacePixels : 19.f;
-        else if (c >= 0xe0) result += 31.f;
-        else if (c >= 0xc0) result += 20.f;
-    }
-    return result;
-}
-
 void WriteText(u8* at, size_t capacity, std::string_view text) {
     size_t length = std::min(text.size(), capacity - 1);
     while (length && length < text.size() && (static_cast<unsigned char>(text[length]) & 0xc0) == 0x80) --length;
     std::memcpy(at, text.data(), length);
     std::memset(at + length, 0, capacity - length);
-}
-
-void WriteRow(u32 row) {
-    std::string text;
-    if (row == kRows - 1) {
-        constexpr float page_center = 210.f, arrow_with_space = 45.f;
-        const float left_arrow = page ? arrow_with_space : 0.f;
-        const std::string_view page_name = UI::Tr(page_names[page].data());
-        const float width = LocalizedWidth(page_name, page_names[page], page_widths[page]);
-        const int padding = std::max(0, int(std::lround((page_center - width * 0.5f - left_arrow) / kSpacePixels)));
-        text = std::format("{:{}}{}{} {}/{}{}", "", padding, page ? "[ArrowSelectionL] " : "", page_name, page + 1, kPageCount,
-                           page + 1 < kPageCount ? " [ArrowSelectionR]" : "");
-    } else if (const Option option = pages[page][row]; option != Empty) {
-        const Setting& setting = settings[option];
-        const std::string_view label = UI::Tr(setting.label.data());
-        if (!Selectable(row)) {
-            const char* reason = option == Reflex ? "Unavailable" : option == Vrr ? "Full Screen only" : "AOT only";
-            text = std::format("{} ({})", label, UI::Tr(reason));
-        }
-        else {
-            const auto value = setting.values[setting.index];
-            const std::string_view localized = UI::Tr(value.data());
-            const float offset = (kMaxValueWidth - LocalizedWidth(localized, value, ValueWidth(value))) * 0.5f;
-            const float width = LocalizedWidth(label, setting.label, setting.width);
-            text = std::format("{}{:{}}[ArrowSelectionL] {} [ArrowSelectionR]", label, "",
-                std::max(1, int(std::lround((kColumnPixels + offset - width) / kSpacePixels))), localized);
-        }
-    }
-    WriteText(&patched[row_at[row]], kRowSize, text);
-}
-void WriteRows() { for (u32 row = 0; row < kRows; ++row) WriteRow(row); }
-Config SelectedConfig() {
-    Config config = initial_config;
-    config.resolution = settings[Resolution].index;
-    config.fps = FrameRates[settings[Fps].index].nominal;
-    config.display_mode = Gow3::DisplayMode(settings[DisplayModeOption].index);
-    config.vrr = settings[Vrr].index;
-    config.vsync = VSync(settings[Vsync].index);
-    config.nvidia_reflex = settings[Reflex].index;
-    config.msaa = MsaaLevels[settings[Msaa].index];
-    config.anisotropy = AnisotropyLevels[settings[Filtering].index];
-    config.anti_aliasing = AntiAliasing(settings[PostEffects].index);
-    config.scaling_filter = ScalingFilter(settings[Scaler].index);
-    config.shadows = ShadowQuality(settings[ShadowsOption].index);
-    config.skip_intro = settings[SkipIntro].index;
-    config.skip_videos = settings[SkipVideos].index;
-    config.cinematics_4k = settings[Cinematics4K].index;
-    config.button_icons = ButtonIcons(settings[ButtonIconsOption].index);
-    config.shader_recompilation = ShaderRecompilation(settings[Recompilation].index);
-    config.shader_mechanism = ShaderMechanism(settings[Mechanism].index);
-    config.lazy_aot = settings[LazyAot].index;
-    Extras::WriteToConfig(config);
-    return config;
-}
-void Configure(const Config& config) {
-    initial_config = config;
-    settings[Resolution].index = config.resolution;
-    settings[Fps].index = u32(std::ranges::find(FrameRates, config.fps, &FrameRate::nominal) - FrameRates.begin());
-    settings[DisplayModeOption].index = u32(config.display_mode);
-    settings[Vrr].index = config.vrr;
-    settings[Vsync].index = u32(config.vsync);
-    settings[Reflex].index = config.nvidia_reflex;
-    settings[Msaa].index = u32(std::ranges::find(MsaaLevels, config.msaa) - MsaaLevels.begin());
-    settings[Filtering].index = u32(std::ranges::find(AnisotropyLevels, config.anisotropy) - AnisotropyLevels.begin());
-    settings[PostEffects].index = u32(config.anti_aliasing);
-    settings[Scaler].index = u32(config.scaling_filter);
-    settings[ShadowsOption].index = u32(config.shadows);
-    settings[SkipIntro].index = config.skip_intro;
-    settings[SkipVideos].index = config.skip_videos;
-    settings[Cinematics4K].index = config.cinematics_4k;
-    settings[ButtonIconsOption].index = u32(config.button_icons);
-    settings[Recompilation].index = u32(config.shader_recompilation);
-    settings[Mechanism].index = u32(config.shader_mechanism);
-    settings[LazyAot].index = config.lazy_aot;
-    for (u32 i = 0; i < OptionCount; ++i) initial_indices[i] = settings[i].index;
 }
 
 [[gnu::always_inline]] inline u32 SwapBytes(u32 value) {
@@ -1158,10 +1013,7 @@ void RefreshLanguage() {
     const auto current = UI::TextLanguage();
     if (current == menu_language) return;
     menu_language = current;
-    if (!patched.empty()) {
-        WriteMainRows(continue_available);
-        WriteRows();
-    }
+    if (!patched.empty()) WriteMainRows(continue_available);
     if (!patched_options.empty())
         WriteText(patched_options.data() + options_label_at, kLabelSize, kOptionsLabel);
 }
@@ -1208,8 +1060,8 @@ std::vector<u8> Build(const u8* blob) {
         !std::equal(blob + code_base + kLoadClosedJump, blob + code_base + kLoadClosedJump + 3,
                     std::array<u8, 3>{0x17, 0, kLoadClosedEnd - kLoadClosedJump - 3}.begin()))
         return {};
-    // State offsets are relative to blob + 4. The last settings row has an extra handler.
-    constexpr u32 records_end = kFirstRow + 0x44 * kRows + 4 + 8;
+    // State offsets are relative to blob + 4.
+    constexpr u32 records_end = kContinueLoadState + kContinueLoadSize + 4;
     std::vector<u8> out(blob, blob + kMainShellSize);
     out.resize(records_end);
     const auto string = [&](const std::string& s) {
@@ -1223,13 +1075,8 @@ std::vector<u8> Build(const u8* blob) {
     main_clips_at = u32(out.size());
     for (u32 i = 0; i < kMainRows; ++i) string(kSelectClip);
     const auto main_select = [&](u32 row) { return main_clips_at - code_base + row * u32(sizeof(kSelectClip)); };
-    u32 enable[kRows], select[kRows], row_text[kRows];
-    for (u32 i = 0; i < kRows; ++i) enable[i] = string(std::format("menuItem{}Enable", i)), select[i] = string(std::format("menuItem{}Select", i));
-    for (u32 i = 0; i < kRows; ++i) { // row text buffers the host rewrites in place
-        row_text[i] = u32(out.size()) - code_base;
-        row_at[i] = u32(out.size());
-        out.resize(out.size() + kRowSize);
-    }
+    u32 enable[kMainRows];
+    for (u32 i = 0; i < kMainRows; ++i) enable[i] = string(std::format("menuItem{}Enable", i));
     out.resize((out.size() + 3) & ~3);
     const auto block = [&](const Code& c) {
         const u32 at = u32(out.size()) - code_base;
@@ -1273,7 +1120,7 @@ std::vector<u8> Build(const u8* blob) {
         entries.push_back(0x03000000 | code);
         entries.insert(entries.end(), events);
     };
-    const std::initializer_list<u32> up{0x800000e0, 0xec}, down{0x800000e4, 0xf0}, left{0x800000e6, 0xf2}, right{0x800000e2, 0xee};
+    const std::initializer_list<u32> up{0x800000e0, 0xec}, down{0x800000e4, 0xf0};
     const auto record = [&](u32 state, u32 parent, const std::vector<u32>& entries) {
         u8* const at = &out[state + 4];
         PutBe32(at, 0x04000000 | (0xc + 4 * u32(entries.size())));
@@ -1309,30 +1156,6 @@ std::vector<u8> Build(const u8* blob) {
         handler(entries, load_closed_code, {0x14b});
         handler(entries, kGameStartHandler, {0x149});
         record(kContinueLoadState, kContinueState, entries);
-    }
-    // Submenu (child of turnOn, so MainMenu's exit hides the main group): fills the rows, enables them all, focuses row 0; Circle goes back.
-    Code enter_menu, leave_menu;
-    enter_menu.Str(kHelpText).Raw({0x09, 0xe0, 0x20}).Pop();
-    for (u32 i = 0; i < kRows; ++i) slot(enter_menu, row_text[i], i);
-    for (u32 i = 0; i < kRows; ++i) clip(enter_menu, 8, enable[i], 1);
-    enter_menu.Str(kVideosGroup).Int(1).Native(0x58).Pop().Goto(kFirstRow).End();
-    leave_menu.Str(kVideosGroup).Int(1).Native(0x59).Pop().Str(kHelpSelect).Raw({0x09, 0xe0, 0x20}).Pop().End();
-    {
-        const u32 on_enter = block(enter_menu), on_leave = block(leave_menu);
-        std::vector<u32> entries{0x01000000 | on_enter, 0x02000000 | on_leave};
-        handler(entries, go(0x1b3, kBackTarget), {0xeb});
-        record(kSettingsState, kTurnOnState, entries);
-    }
-    for (u32 i = 0; i < kRows; ++i) {
-        u32 on_enter, on_leave;
-        focus(select[i], on_enter, on_leave);
-        std::vector<u32> entries{0x01000000 | on_enter, 0x02000000 | on_leave};
-        handler(entries, go(0x1bb, kMoveTarget | i << 4), up);
-        handler(entries, go(0x1bb, kMoveTarget | i << 4 | 1), down);
-        handler(entries, go(0x1bb, kSettingTarget | i << 4), left);
-        handler(entries, go(0x1bb, kSettingTarget | i << 4 | 1), right);
-        if (i == kRows - 1) handler(entries, go(0x1ab, kPageNextTarget), {0xe9});
-        record(kFirstRow + 0x44 * i, kSettingsState, entries);
     }
     out.resize((out.size() + 3) & ~3);
     *reinterpret_cast<u32*>(&out[8]) = u32(out.size());
@@ -1438,9 +1261,6 @@ void PS4_SYSV_ABI Init(u8* script) {
     if (!*reinterpret_cast<u8**>(script + 0x50) && original && *reinterpret_cast<const u32*>(original + 8) == kMainShellSize) {
         if (patched.empty()) {
             patched = Build(original);
-            if (!patched.empty()) {
-                WriteRows();
-            }
             if (DebugEnabled()) Log(patched.empty() ? "Title menu: script not recognized" : "Title menu: Continue, ReVulkan and Quit entries added");
         }
         if (!patched.empty()) {
@@ -1482,19 +1302,6 @@ void PS4_SYSV_ABI Goto(u8* script, u32 state) {
         Splash::Reveal();
         return;
     }
-    if (state == kBackTarget) {
-        bool changed = false;
-        for (u32 i = 0; i < OptionCount; ++i) changed |= settings[i].index != initial_indices[i];
-        if (changed) {
-            if (!Window::RequestSettingsRestart(SelectedConfig())) Log("Cannot request settings restart");
-        } else {
-            page = 0;
-            WriteRows();
-            RefreshContinue(script, false);
-            original_goto(script, kMainState);
-        }
-        return;
-    }
     if (state == kOptionsTarget && (title_script || options_script)) {
         ControlsUi::Open(title_script);
         return;
@@ -1519,29 +1326,6 @@ void PS4_SYSV_ABI Goto(u8* script, u32 state) {
     if (state == kRefreshContinueTarget) {
         Libraries::SaveData::Dialog::RequestContinue(false);
         RefreshContinue(script, true);
-        return;
-    }
-    if (state >> 16 == kMoveTarget >> 16) {
-        u32 row = state >> 4 & 15;
-        do row = (row + (state & 1 ? 1 : kRows - 1)) % kRows; while (!Selectable(row));
-        original_goto(script, kFirstRow + 0x44 * row);
-        return;
-    }
-    if (state == kPageNextTarget || state >> 16 == kSettingTarget >> 16) {
-        const u32 row = state == kPageNextTarget ? kRows - 1 : state >> 4 & 15;
-        const bool forward = state == kPageNextTarget || (state & 1);
-        if (row == kRows - 1) {
-            if (forward && page + 1 < kPageCount) ++page;
-            else if (!forward && page > 0) --page;
-            WriteRows();
-        } else if (row < kRows - 1 && Selectable(row)) {
-            Setting& setting = settings[pages[page][row]];
-            setting.index = (setting.index + (forward ? 1 : u32(setting.values.size()) - 1)) % u32(setting.values.size());
-            WriteRow(row);
-            if (pages[page][row] == Mechanism) WriteRow(row + 2); // Lazy AOT, greyed out unless AOT
-            if (pages[page][row] == DisplayModeOption) WriteRow(row + 1); // VRR, greyed out when windowed
-            if (DebugEnabled()) Log(std::format("Title menu: {} = {}", setting.label, setting.values[setting.index]));
-        }
         return;
     }
     original_goto(script, state);
@@ -1669,7 +1453,6 @@ void InstallHooks(Core::Module& eboot, const Config& config) {
     EventRegister(&kFrameProvider, nullptr, nullptr, &frame_events);
 #endif
     configured_frame_rate = GameFrameRate(config.fps);
-    TitleMenu::Configure(config);
     ControlsUi::Configure(config);
     // Ghidra: complete prologues, verified before the detours are installed.
     constexpr u8 ray[]{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,

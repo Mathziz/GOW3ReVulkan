@@ -484,7 +484,7 @@ void RunEventLoop(const std::filesystem::path& log_path, const std::filesystem::
                     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, Tr("Could not restart the game"), SDL_GetError(), window);
             }
         }
-        // The pointer: over the game it points at nothing. While a menu that takes the mouse is up (Controls and Extras, a
+        // The pointer: over the game it points at nothing. While a menu that takes the mouse is up (the options screen, a
         // prompt) it shows while the mouse moves and hides after 3 s still (a prompt keeps it). While playing, full screen
         // keeps it hidden whatever the mouse does (its buttons can be bound to actions); a window shows it while the mouse
         // moves, until 1.5 s still or the next key or button of the game. Decided by the window's focus, not by SDL's mouse
