@@ -13,6 +13,20 @@ namespace Gpu {
 
 // ---- Buffers and sparse guest mirror ----
 
+namespace {
+// What a heap has left of its budget, and the margin kept free of it for the driver and the presenter (an eighth of the heap).
+// Device memory is admitted into a heap while H >= R and the new bytes D <= H - R. Only memory asked of the driver counts:
+// reusing a free slot or block asks for none, nor does the mirror's 32 GB of sparse address space.
+struct HeapRoom {
+    VkDeviceSize headroom, margin;  // H, R
+    bool Admits(VkDeviceSize size) const { return headroom >= margin && size <= headroom - margin; }
+};
+HeapRoom RoomOf(const VkPhysicalDeviceMemoryProperties& mem, const VkPhysicalDeviceMemoryBudgetPropertiesEXT& budget, u32 heap) {
+    const VkDeviceSize limit = budget.heapBudget[heap], used = budget.heapUsage[heap];
+    return {limit > used ? limit - used : 0, mem.memoryHeaps[heap].size / 8};
+}
+}  // namespace
+
 // Device-local, unless the GPU is integrated and that heap's budget is spent: then the largest heap with room, the same RAM
 // (no PCIe in between). Write-combined over host-cached, which the GPU snoops.
 // `texture` on a discrete GPU with 4 GB of VRAM or less (vram_spill): a guest texture goes to system memory once VRAM is
@@ -25,8 +39,7 @@ u32 Renderer::Impl::DeviceType(u32 bits, VkDeviceSize size, bool texture) {
     VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
     VkPhysicalDeviceMemoryProperties2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, &budget};
     vkGetPhysicalDeviceMemoryProperties2(pd, &query);
-    // An eighth of the heap stays free for the driver and the presenter.
-    const auto room = [&](u32 h) { return budget.heapUsage[h] + size + mem.memoryHeaps[h].size / 8 <= budget.heapBudget[h]; };
+    const auto room = [&](u32 h) { return RoomOf(mem, budget, h).Admits(size); };
     const u32 heap = mem.memoryTypes[local].heapIndex;
     if (room(heap)) return local;
     constexpr VkMemoryPropertyFlags kAvoid = VK_MEMORY_PROPERTY_HOST_CACHED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT |
@@ -65,10 +78,9 @@ void Renderer::Impl::SampleBudget() {
     bool low = true, ample = false, over = false;  // every watched heap under the margin; one over twice it; one past its budget
     for (u32 h = 0; h < mem.memoryHeapCount; ++h) {
         if (!(budget_heaps >> h & 1)) continue;
-        const VkDeviceSize margin = mem.memoryHeaps[h].size / 8;  // DeviceType's
-        const VkDeviceSize free = budget.heapBudget[h] > budget.heapUsage[h] ? budget.heapBudget[h] - budget.heapUsage[h] : 0;
-        if (free >= margin) low = false;
-        if (free > 2 * margin) ample = true;
+        const HeapRoom heap = RoomOf(mem, budget, h);
+        if (heap.Admits(0)) low = false;  // DeviceType's margin
+        if (heap.headroom > 2 * heap.margin) ample = true;
         if (budget.heapUsage[h] > budget.heapBudget[h]) over = true;
     }
     low_samples = low ? low_samples + 1 : 0;
