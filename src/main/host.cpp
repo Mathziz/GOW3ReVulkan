@@ -125,9 +125,16 @@ namespace {
 std::filesystem::path port_dir;
 }
 
+static bool HoldsPlayerData(const std::filesystem::path& port) {
+    std::error_code error;
+    return std::ranges::any_of(std::array{PortDir::Settings, PortDir::Saves, PortDir::Home, PortDir::Logs},
+                               [&](const char* used) { return std::filesystem::exists(port / used, error); });
+}
+
 std::filesystem::path PortRoot(const std::filesystem::path& game) {
     std::error_code error;
-    if (!std::filesystem::is_directory(game / PortDir::Root, error) && std::filesystem::is_directory(game / PortDir::Legacy, error))
+    // A Root left with shipped files only (not removed yet) must not hide the saves in Legacy, nor start new ones beside them.
+    if (std::filesystem::is_directory(game / PortDir::Legacy, error) && !HoldsPlayerData(game / PortDir::Root))
         return game / PortDir::Legacy;
     return game / PortDir::Root;
 }
@@ -137,8 +144,7 @@ void MigratePortDirectory(const std::filesystem::path& game) {
     if (!std::filesystem::is_directory(game / PortDir::Legacy, error)) return;
     if (std::filesystem::exists(game / PortDir::Root, error)) {
         // A release ZIP extracted over an old install brings a Root with the shipped recipes only: the old folder replaces it.
-        for (const char* used : {PortDir::Settings, PortDir::Saves, PortDir::Home, PortDir::Logs})
-            if (std::filesystem::exists(game / PortDir::Root / used, error)) return;
+        if (HoldsPlayerData(game / PortDir::Root)) return;
         std::filesystem::remove_all(game / PortDir::Root, error);
         if (error) return;
     }
