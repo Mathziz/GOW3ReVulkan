@@ -19,6 +19,7 @@
 #include "patches/memory_patcher.h"
 #include "patches/button_glyphs.h"
 #include "present/window.h"
+#include "gpu/device.h"
 #include "gpu/gpu_thread.h"
 #ifndef _WIN32
 #include "gpu/buffers.h"
@@ -60,6 +61,35 @@ LONG WINAPI ReportUnhandledCrash(EXCEPTION_POINTERS* info) {
     return EXCEPTION_EXECUTE_HANDLER; // ends the process
 }
 #endif
+
+// The settings a GPU tier starts with.
+void ApplyTierPreset(Gow3::Config& config, Gpu::GpuTier tier) {
+    constexpr unsigned kResolution1440p = 3;
+    static_assert(Gow3::Resolutions[kResolution1440p].height == 1440);
+    const bool low = tier == Gpu::GpuTier::Low;
+    config.resolution = tier == Gpu::GpuTier::High ? kResolution1440p : Gow3::NativeResolution;
+    config.msaa = low ? 1 : 2;
+    config.anti_aliasing = low ? Gow3::AntiAliasing::Gow3x4 : Gow3::AntiAliasing::None;
+    config.vsync = Gow3::VSync::Fifo;
+    Gow3::Log(std::format("First boot: {} presets ({}, MSAA {}x)", Gpu::GpuTierName(tier), Gow3::Resolutions[config.resolution].name, config.msaa));
+}
+
+// With no config.cfg: the presets of the GPU's tier, written as the new file. GOW3_GPU_TIER's presets last this run only. In
+// auto mode the GPU is asked before anything uses the settings (the DMEM arena follows the resolution), so this is the one
+// boot whose Vulkan device comes before the guest address space is reserved.
+void ApplyFirstBoot(Gow3::Config& config, const std::filesystem::path& path) {
+    if (const auto requested = Gpu::RequestedGpuTier()) return ApplyTierPreset(config, *requested);
+    Gow3::Window::Create();
+    ApplyTierPreset(config, Gow3::Vulkan::Get().policy.tier);
+    try {
+        if (!Gow3::CreateConfig(path, config)) {
+            Gow3::Log("config.cfg was created meanwhile: using it");
+            config = Gow3::LoadConfig(path);
+        }
+    } catch (const std::exception& error) {
+        Gow3::Log(std::format("{}; the presets apply to this run", error.what()));
+    }
+}
 
 thread_local std::basic_string<Gow3PathChar> last_error;
 std::filesystem::path validation_log;
@@ -132,18 +162,9 @@ int Gow3Run(const Gow3PathChar* executable_directory, const Gow3PathChar* game_d
         SetErrorMode(GetErrorMode() | SEM_NOGPFAULTERRORBOX);
         SetUnhandledExceptionFilter(ReportUnhandledCrash);
 #endif
-        const auto config = LoadConfig(app / PortDir::Settings / "config.cfg");
-        Extras::LoadFromConfig(config);
-        GpuThread::Configure(config.anisotropy, config.shadows != ShadowQuality::Off,
-                             config.anti_aliasing == AntiAliasing::Gow3 || config.anti_aliasing == AntiAliasing::Gow3x2 ||
-                                 config.anti_aliasing == AntiAliasing::Gow3x4);
-        if (DebugEnabled()) Log(std::format("Configuration: {} at {:.2f} fps, skip intro {}, skip videos {}, mode {}; MSAA {}x, post effects {}, "
-                        "texture filtering {}x, shadows {}, scaler {}",
-                        Resolutions[config.resolution].name, GameFrameRate(config.fps), config.skip_intro, config.skip_videos,
-                        static_cast<int>(config.display_mode), config.msaa,
-                        std::array{"off", "FXAA", "CMAA2", "GoW3 AA", "GoW3 AA x2", "GoW3 AA x4"}[size_t(config.anti_aliasing)],
-                        config.anisotropy, std::array{"off", "low", "medium", "high"}[size_t(config.shadows)],
-                        config.scaling_filter == ScalingFilter::Fsr1 ? "FSR 1" : "bilinear"));
+        const auto config_path = app / PortDir::Settings / "config.cfg";
+        ConfigFile found{};
+        Config config = LoadConfig(config_path, &found);
         // By Common::FS::PathType; data this game does not use stays under the guest home, which nothing creates (its
         // sys_modules and custom_modules are only looked up for user-provided modules).
         const auto home = std::filesystem::path(PortDir::Home);
@@ -155,15 +176,28 @@ int Gow3Run(const Gow3PathChar* executable_directory, const Gow3PathChar* game_d
         for (size_t i = 0; i < paths.size(); ++i) Common::FS::SetUserPath(static_cast<Common::FS::PathType>(i), app / paths[i]);
         EmulatorSettings.SetSysModulesDir(app / home / "sys_modules");
         EmulatorSettings.SetHomeDir(app / home);
+        Common::ElfInfo::Instance().Initialize(game);
+        if (flags == 0) {
+            // Both show a dialog and end the process: before the first boot creates the game window.
+            if (!IsSupportedEboot(game / "eboot.bin")) Window::ReportStartupError(Window::StartupError::WrongVersion);
+            if (BeginLaunchSession(app)) Window::AskAfterCrash(game);
+            if (found == ConfigFile::Absent) ApplyFirstBoot(config, config_path);
+        }
+        Extras::LoadFromConfig(config);
+        GpuThread::Configure(config.anisotropy, config.shadows != ShadowQuality::Off,
+                             config.anti_aliasing == AntiAliasing::Gow3 || config.anti_aliasing == AntiAliasing::Gow3x2 ||
+                                 config.anti_aliasing == AntiAliasing::Gow3x4);
+        if (DebugEnabled()) Log(std::format("Configuration: {} at {:.2f} fps, skip intro {}, skip videos {}, mode {}; MSAA {}x, post effects {}, "
+                        "texture filtering {}x, shadows {}, scaler {}",
+                        Resolutions[config.resolution].name, GameFrameRate(config.fps), config.skip_intro, config.skip_videos,
+                        static_cast<int>(config.display_mode), config.msaa,
+                        std::array{"off", "FXAA", "CMAA2", "GoW3 AA", "GoW3 AA x2", "GoW3 AA x4"}[size_t(config.anti_aliasing)],
+                        config.anisotropy, std::array{"off", "low", "medium", "high"}[size_t(config.shadows)],
+                        config.scaling_filter == ScalingFilter::Fsr1 ? "FSR 1" : "bilinear"));
         EmulatorSettings.SetExtraDmemInMBytes(Resolutions[config.resolution].dmem_mb); // Video Arena enlarged by the patches (1:1 over base)
         if (DebugEnabled()) Log(std::format("Video Arena 1:1 DMEM alignment: extra {} MiB allocated (Base 1280 MiB -> Total Arena {} MiB)",
                         Resolutions[config.resolution].dmem_mb, Resolutions[config.resolution].arena * 16));
         EmulatorSettings.SetVblankFrequency(config.fps); // nominal selection; VideoOut uses FramePeriodNs
-        Common::ElfInfo::Instance().Initialize(game);
-        if (flags == 0) {
-            if (!IsSupportedEboot(game / "eboot.bin")) Window::ReportStartupError(Window::StartupError::WrongVersion);
-            if (BeginLaunchSession(app)) Window::AskAfterCrash(game);
-        }
         auto* mounts = Common::Singleton<Core::FileSys::MntPoints>::Instance();
         mounts->Mount(game, "/app0", true);
         mounts->Mount(game, "/hostapp", true);
