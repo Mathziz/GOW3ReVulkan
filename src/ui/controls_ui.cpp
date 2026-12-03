@@ -499,6 +499,7 @@ private:
     // Only the drawing thread from here on.
     bool closing{}, armed{}, first{}, pin{}, swallow{}, extras_dirty{}, sharpness_dirty{}, dragging_slider{}; // swallow: the input that ended a capture is still held
     bool compile_scheduled{};
+    bool box_click{}; // a press on a row's control, handled at once: its release must not activate the row as well
     Act tool_error{Act::None};
     int tab{}, focus[tab_count]{}, scroll_to{-1}, activated{-1}, capturing{-1};
     float S{1.0f};
@@ -511,7 +512,7 @@ Screen screen;
 
 void Screen::Start() {
     closing = false, armed = false, first = true, pin = true, swallow = false, extras_dirty = false, sharpness_dirty = false;
-    dragging_slider = false;
+    dragging_slider = false, box_click = false;
     tab = 0, scroll_to = -1, activated = -1, capturing = -1;
     std::ranges::fill(focus, 0);
     tool_error = Act::None;
@@ -862,8 +863,8 @@ void Screen::SettingRow(int row, Setting setting, ImFont* font) {
     const bool left = ImRect{hits.left_min, hits.left_max}.Contains(GetIO().MousePos);
     if (!left && !ImRect{box_min, box_max}.Contains(GetIO().MousePos)) return;
     focus[tab] = row;
+    box_click = true;
     Step(setting, left ? -1 : 1);
-    activated = -1;
 }
 
 void Screen::FpsRow(int row, ImFont* font) {
@@ -879,8 +880,8 @@ void Screen::FpsRow(int row, ImFont* font) {
     UI::DrawToggleSelector(draw, box_min, box_max, S, t, FpsOverlay::Shown(), true, font);
     if (armed && IsMouseClicked(ImGuiMouseButton_Left) && ImRect{box_min, box_max}.Contains(GetIO().MousePos)) {
         focus[tab] = row;
+        box_click = true;
         ToggleFpsCounter();
-        activated = -1;
     }
 }
 
@@ -892,7 +893,7 @@ u32 Screen::SliderValue(int row, const UI::SliderHits& hits, u32 value) {
         const bool track = ImRect{{hits.track_min.x - 6.0f * S, hits.track_min.y}, {hits.track_max.x + 6.0f * S, hits.track_max.y}}.Contains(mouse);
         if (!left && !right && !track) return value;
         focus[tab] = row;
-        activated = -1;
+        box_click = true;
         if (left || right) return Stepped(value, right);
         dragging_slider = true;
     }
@@ -953,8 +954,8 @@ void Screen::ExtraRow(int row, const ExtraItem& item, ImFont* font) {
     UI::DrawToggleSelector(draw, box_min, box_max, S, t, on, avail, font);
     if (clicked && avail && in_rect(box_min, box_max)) {
         focus[tab] = row;
+        box_click = true;
         SetExtra(item, !on);
-        activated = -1;
     }
 }
 
@@ -1297,6 +1298,7 @@ void Screen::Draw() {
     PopStyleColor();
     PopStyleVar(2);
 
+    if (box_click) activated = -1, box_click = IsMouseDown(ImGuiMouseButton_Left);
     // The press that opened the screen must not answer it: input counts once the pad has been let go.
     if (!armed) {
         armed = !AnyPadButtonHeld() && !IsKeyDown(ImGuiKey_Enter) && !IsKeyDown(ImGuiKey_Space);
