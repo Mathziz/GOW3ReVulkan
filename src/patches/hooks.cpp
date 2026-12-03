@@ -1670,6 +1670,7 @@ void InstallHooks(Core::Module& eboot, const Config& config) {
 #endif
     configured_frame_rate = GameFrameRate(config.fps);
     TitleMenu::Configure(config);
+    ControlsUi::Configure(config);
     // Ghidra: complete prologues, verified before the detours are installed.
     constexpr u8 ray[]{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
                        0x53, 0x48, 0x81, 0xec, 0xb8, 0x00, 0x00, 0x00};

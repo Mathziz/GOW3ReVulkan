@@ -36,7 +36,6 @@ bool Enabled(Toggle toggle);
 void SetEnabled(Toggle toggle, bool enabled);
 bool Available(Toggle toggle);
 
-void ResetAll();
 void Save();
 
 } // namespace Gow3::Extras

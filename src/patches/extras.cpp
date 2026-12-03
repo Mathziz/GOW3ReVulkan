@@ -385,13 +385,6 @@ bool Available(Toggle toggle) {
     return g_available[i].load(std::memory_order_relaxed);
 }
 
-void ResetAll() {
-    SetVibration(100);
-    for (size_t i = 0; i < kToggleCount; ++i) {
-        g_flags[i].store(0, std::memory_order_relaxed);
-    }
-}
-
 void Save() {
     Config cfg;
     WriteToConfig(cfg);
