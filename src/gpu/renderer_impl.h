@@ -174,10 +174,13 @@ struct Renderer::Impl {
     std::atomic<bool> spilled{false};
     std::atomic<bool> alloc_failed{false};
     std::atomic<bool> alloc_pressure{false};   // an allocation failed since the last Submit start (PressureAge)
-    // Near: every watched heap is within an eighth of its budget. Over: and one is past it (the driver pages).
+    std::atomic<bool> alloc_refused{false};    // and since the last budget sample (SampleBudget)
+    void AllocationRefused() { alloc_pressure.store(true, std::memory_order_relaxed), alloc_refused.store(true, std::memory_order_relaxed); }
+    // Near: the watched heaps ran short of an eighth of their budget (SampleBudget). Over: and one is past it (the driver pages).
     enum class MemLevel : u8 { Room, Near, Over };
     std::atomic<MemLevel> mem_level{MemLevel::Room};  // written by SampleBudget (GPU thread), read by recording threads too
     std::atomic<bool> budget_stale{false};            // a mirror chunk was allocated: the next frame samples again
+    u32 low_samples = 0, ample_samples = 0;           // consecutive samples towards entering and leaving pressure (GPU thread)
     void SampleBudget();  // frame start (GPU thread), before Reclaim
     MemLevel Level() const { return mem_level.load(std::memory_order_relaxed); }
     u32 PressureAge();  // frames a texture may go unused under memory pressure, 0 without any

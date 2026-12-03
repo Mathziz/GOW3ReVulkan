@@ -49,24 +49,38 @@ u32 Renderer::Impl::DeviceType(u32 bits, VkDeviceSize size, bool texture) {
     return best;
 }
 
-// The watched heaps' budgets (budget_heaps), every 4 frames and at the frame after a new mirror chunk: a scene change brings
-// its area in within a second (the mirror went from 704 to 896 MB loading HDS350 and the GPU stopped at 1816 of 1658 MB),
-// faster than every 16 frames. Texture eviction, block compaction and the mirror reclaim share the level.
+// The watched heaps' budgets (budget_heaps), every 4 frames and at the frame after a new mirror chunk or a refused
+// allocation: a scene change brings its area in within a second (the mirror went from 704 to 896 MB loading HDS350 and the
+// GPU stopped at 1816 of 1658 MB), faster than every 16 frames. Texture eviction, block compaction and the mirror reclaim
+// share the level. Pressure starts after 2 samples with less than an eighth of a heap free and ends after 4 with more than a
+// quarter, so a usage that hovers at the margin does not switch it every few frames; a heap past its budget or a refused
+// allocation starts it at once.
 void Renderer::Impl::SampleBudget() {
     const bool stale = budget_stale.exchange(false, std::memory_order_relaxed);
-    if (!budget_heaps || (frame % 4 != 0 && !stale)) return;
+    const bool refused = alloc_refused.exchange(false, std::memory_order_relaxed);
+    if (!budget_heaps || (frame % 4 != 0 && !stale && !refused)) return;
     VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
     VkPhysicalDeviceMemoryProperties2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, &budget};
     vkGetPhysicalDeviceMemoryProperties2(pd, &query);
-    bool pressed = true, over = false;
+    bool low = true, ample = false, over = false;  // every watched heap under the margin; one over twice it; one past its budget
     for (u32 h = 0; h < mem.memoryHeapCount; ++h) {
         if (!(budget_heaps >> h & 1)) continue;
-        if (budget.heapUsage[h] + mem.memoryHeaps[h].size / 8 <= budget.heapBudget[h]) pressed = false;  // DeviceType's margin
+        const VkDeviceSize margin = mem.memoryHeaps[h].size / 8;  // DeviceType's
+        const VkDeviceSize free = budget.heapBudget[h] > budget.heapUsage[h] ? budget.heapBudget[h] - budget.heapUsage[h] : 0;
+        if (free >= margin) low = false;
+        if (free > 2 * margin) ample = true;
         if (budget.heapUsage[h] > budget.heapBudget[h]) over = true;
     }
-    const MemLevel level = !pressed ? MemLevel::Room : over ? MemLevel::Over : MemLevel::Near;
+    low_samples = low ? low_samples + 1 : 0;
+    ample_samples = ample && !refused ? ample_samples + 1 : 0;
+    const MemLevel was = Level();
+    MemLevel level = was;
+    if (low && over) level = MemLevel::Over;
+    else if (was == MemLevel::Room) level = refused || low_samples >= 2 ? MemLevel::Near : MemLevel::Room;
+    else level = ample_samples >= 4 ? MemLevel::Room : MemLevel::Near;
+    mem_level.store(level, std::memory_order_relaxed);
     // On entering pressure, the empty blocks FreeImage kept as reserve go back too.
-    if (mem_level.exchange(level, std::memory_order_relaxed) == MemLevel::Room && level != MemLevel::Room) ReclaimEmptyImageBlocks();
+    if (was == MemLevel::Room && level != MemLevel::Room) ReclaimEmptyImageBlocks();
 }
 
 // Frames a texture may go unused before an early eviction (0: no memory pressure): 4 after an allocation failed or over the
@@ -115,7 +129,7 @@ VkDeviceMemory Renderer::Impl::Alloc(VkMemoryRequirements r, VkMemoryPropertyFla
         VkResult fb_err = VK_SUCCESS;
         if (VkDeviceMemory m = try_alloc(i, fb_err)) return m;
     }
-    alloc_pressure.store(true, std::memory_order_relaxed);
+    AllocationRefused();
     u64 img_bytes = 0, img_free_bytes = 0;
     {
         std::scoped_lock lock(image_lock);
@@ -474,7 +488,7 @@ bool Renderer::Impl::BindPages(u64 lo, u64 hi, std::vector<Span>* missing) {
                 } else if (free_count[cls ^ 1] && TakeSlot(cls ^ 1, chunk, offset)) {
                 } else {
                     all = false;
-                    alloc_pressure.store(true, std::memory_order_relaxed);
+                    AllocationRefused();
                     if (!missing) break;
                     if (!missing->empty() && missing->back().second == p) missing->back().second = p + page;
                     else missing->push_back({p, p + page});
