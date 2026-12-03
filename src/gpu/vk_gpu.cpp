@@ -1532,7 +1532,8 @@ void Renderer::Impl::Retire() {
     if (u64 q[6]; temp_qp && vkGetQueryPoolResults(dev, temp_qp, flight.slot * 6, 6, sizeof(q), q, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS)
         for (int k = 0; k < 4; ++k) stats.temp_ms[8 + k] = (q[k + 1 + (k > 0)] - q[k + (k > 0)]) * tick_ms;
     if (prof) {
-        std::vector<u64> ts(3 + flight.prof_n);
+        std::vector<u64>& ts = prof_ts;
+        ts.resize(3 + flight.prof_n);
         vkGetQueryPoolResults(dev, prof_pool, flight.prof_base, (u32)ts.size(), ts.size() * 8, ts.data(), 8, VK_QUERY_RESULT_64_BIT);
         std::fprintf(stderr, "PROF gpu copy %.3f ms render %.3f ms\n", (ts[1] - ts[0]) * tick_ms, (ts[2] - ts[1]) * tick_ms);
         static u32 retired = 0;
@@ -1657,7 +1658,9 @@ void Renderer::Submit(std::span<const Segment> chain, const CpuRead& cpu, std::s
     }
     // Draw tables and texture uploads are collected while recording; mirror upload, table copy and texture uploads run
     // first, in their own command buffer.
-    std::map<u32, std::pair<u32, std::string>> unhandled;
+    // GPU thread; static because MSVC's std::map allocates its head node on construction, every frame otherwise.
+    static std::map<u32, std::pair<u32, std::string>> unhandled;
+    unhandled.clear();
     r.walk_chain = chain, r.discovered = false, r.effects.clear(), r.effects_whole = true;
     const auto temp_setup = DiagNow();
     frame_phase.store("walking the command buffers", std::memory_order_relaxed);

@@ -1169,6 +1169,7 @@ struct Renderer::Impl {
     static inline thread_local u32 prof_pass = ~0u;  // pair of the open rendering pass
     static inline thread_local u64 prof_draws = 0;
     std::vector<std::string> prof_label;
+    std::vector<u64> prof_ts;  // Retire's timestamp readback (GPU thread), resized per frame so its capacity stays
     u32 ProfBegin(std::string label) {  // serial recording only
         if (in_worker || prof_n + 5 > kProfQueries) return ~0u;
         vkCmdWriteTimestamp2(cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, prof_pool, prof_base + 3 + prof_n);
