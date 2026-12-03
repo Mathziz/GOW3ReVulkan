@@ -42,6 +42,20 @@ struct DynamicCaps {
 std::optional<ShaderPath> RequestedShaderPath(std::string* invalid = nullptr);
 DynamicCaps QueryDynamicCaps(VkPhysicalDevice pd);
 
+// Capability class of the GPU, from its type and video memory. It only picks the settings of a first boot: memory limits,
+// sparse flags and fallbacks always follow the queried device.
+enum class GpuTier : u8 { Low, Mid, High };
+const char* GpuTierName(GpuTier tier);
+struct GpuTierPolicy {
+    GpuTier tier = GpuTier::Low;
+    bool forced = false;           // GOW3_GPU_TIER named the tier
+    VkDeviceSize vram = 0;         // the largest device-local heap
+    VkDeviceSize vram_budget = 0;  // and its budget (0: no VK_EXT_memory_budget)
+};
+// Runtime override from GOW3_GPU_TIER=auto|low|mid|high, read like GOW3_SHADER_PATH.
+std::optional<GpuTier> RequestedGpuTier(std::string* invalid = nullptr);
+GpuTierPolicy QueryGpuTierPolicy(VkPhysicalDevice pd);
+
 // ---- Physical device queries and Vulkan 1.3 device creation ----
 // The renderer's queue family needs graphics, compute and sparse binding.
 bool QueueFamilySuitable(VkQueueFlags flags);
@@ -91,6 +105,7 @@ struct Device {
     bool present_wait;
     bool reflex;
     bool full_screen_exclusive;  // VK_EXT_full_screen_exclusive: the presenter decides when the window is exclusive
+    Gpu::GpuTierPolicy policy;
 };
 // Creates the instance, the window surface and the renderer's Vulkan 1.3 device (Gpu::CreateDevice) with the swapchain.
 void Initialize(SDL_Window* window);

@@ -25,6 +25,16 @@ namespace Gow3::Vulkan {
 namespace {
 Device context;
 std::mutex queue_mutex;
+
+const char* DeviceTypeName(VkPhysicalDeviceType type) {
+    switch (type) {
+    case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: return "discrete";
+    case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return "integrated";
+    case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU: return "virtual";
+    case VK_PHYSICAL_DEVICE_TYPE_CPU: return "cpu";
+    default: return "other";
+    }
+}
 } // namespace
 
 void Check(VkResult result, const char* what) {
@@ -168,6 +178,11 @@ void Initialize(SDL_Window* window) {
 #endif
     if (best < 0) throw std::runtime_error("No Vulkan 1.3 device presents to the window");
 
+    std::string invalid_tier;
+    Gpu::RequestedGpuTier(&invalid_tier);
+    if (!invalid_tier.empty()) Log(std::format("Ignoring unrecognized GOW3_GPU_TIER='{}' (expected auto, low, mid, or high)", invalid_tier));
+    context.policy = Gpu::QueryGpuTierPolicy(context.physical);
+
     bool unified_layouts = false;
     std::vector<const char*> device_extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 #ifdef _WIN32
@@ -185,21 +200,22 @@ void Initialize(SDL_Window* window) {
     const VkResult created = Gpu::CreateDevice(context.physical, context.family, device_extensions, &context.device, &context.present_wait,
                                                &context.reflex, &unified_layouts, &requested, &caps);
     Log(std::format("Vulkan device: {} ({} {}); extensions:{}", properties.properties.deviceName, driver.driverName, driver.driverInfo, requested));
-    {  // VRAM: the largest device-local heap (AMD's 256 MB BAR window is another one over the same VRAM)
-        VkPhysicalDeviceMemoryProperties mp;
-        vkGetPhysicalDeviceMemoryProperties(context.physical, &mp);
-        VkDeviceSize vram = 0;
-        for (u32 i = 0; i < mp.memoryHeapCount; ++i)
-            if (mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) vram = std::max(vram, mp.memoryHeaps[i].size);
+    {
         std::string available;
 #ifdef _WIN32
         if (MEMORYSTATUSEX ms{sizeof(ms)}; GlobalMemoryStatusEx(&ms))
             available = std::format(" ({} MB available, commit limit {} MB)", ms.ullAvailPhys >> 20, ms.ullTotalPageFile >> 20);
 #endif
-        Log(std::format("Memory: RAM {} MB{}, VRAM {} MB{}", SDL_GetSystemRAM(), available, vram >> 20,
+        Log(std::format("Memory: RAM {} MB{}, VRAM {} MB{}", SDL_GetSystemRAM(), available, context.policy.vram >> 20,
                         properties.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? " (integrated GPU: part of the RAM)" : ""));
     }
     Check(created, "Create Vulkan device");
+    const Gpu::GpuTierPolicy& policy = context.policy;
+    Log(std::format("GPU: {} ({}), device-local VRAM {} MB, budget {}, sparse residency buffer {} aliased {}; tier {} [{}]",
+                    properties.properties.deviceName, DeviceTypeName(properties.properties.deviceType), policy.vram >> 20,
+                    policy.vram_budget ? std::format("{} MB", policy.vram_budget >> 20) : std::string("not reported"),
+                    Gpu::Features().sparse_residency_buffer ? "yes" : "no", Gpu::Features().sparse_residency_aliased ? "yes" : "no",
+                    Gpu::GpuTierName(policy.tier), policy.forced ? "GOW3_GPU_TIER" : "auto"));
     Log(std::format(
         "Vulkan shader path: {}{} (cache_control {} m5 {} fast_link {} unrestricted_topo {} depth_bounds {} storage_read_nofmt {} | eds3: neg_one {} clamp {} samples {} a2c {} blend_en {} blend_eq {} mask {})",
         Gpu::ShaderPathName(caps.path), caps.forced ? " [GOW3_SHADER_PATH]" : " [auto]", caps.cache_control, caps.maintenance5,
@@ -478,6 +494,51 @@ std::optional<ShaderPath> RequestedShaderPath(std::string* invalid) {
 }
 
 DynamicCaps QueryDynamicCaps(VkPhysicalDevice pd) { return QueryDynamicCaps(pd, DeviceExtensions(pd)); }
+
+const char* GpuTierName(GpuTier tier) {
+    switch (tier) {
+    case GpuTier::Low: return "low";
+    case GpuTier::Mid: return "mid";
+    case GpuTier::High: return "high";
+    }
+    return "unknown";
+}
+
+std::optional<GpuTier> RequestedGpuTier(std::string* invalid) {
+    const char* env = std::getenv("GOW3_GPU_TIER");
+    if (!env || !*env) return std::nullopt;
+    std::string v;
+    for (const char* p = env; *p; ++p)
+        if (!std::isspace(static_cast<unsigned char>(*p))) v.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(*p))));
+    if (v.empty() || v == "auto") return std::nullopt;
+    if (v == "low") return GpuTier::Low;
+    if (v == "mid") return GpuTier::Mid;
+    if (v == "high") return GpuTier::High;
+    if (invalid) *invalid = env;
+    return std::nullopt;
+}
+
+GpuTierPolicy QueryGpuTierPolicy(VkPhysicalDevice pd) {
+    constexpr VkDeviceSize kLowTierVram = 2560ull << 20, kMidTierVram = 6ull << 30;  // upper bounds of the Low and Mid tiers
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(pd, &properties);
+    const bool has_budget = HasExtension(DeviceExtensions(pd), VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+    VkPhysicalDeviceMemoryProperties2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, has_budget ? &budget : nullptr};
+    vkGetPhysicalDeviceMemoryProperties2(pd, &query);
+    const VkPhysicalDeviceMemoryProperties& mp = query.memoryProperties;
+    GpuTierPolicy policy;
+    // The largest device-local heap alone: AMD's 256 MB BAR window is another one over the same VRAM, and the system memory
+    // a discrete GPU can reach is not video memory.
+    for (u32 i = 0; i < mp.memoryHeapCount; ++i)
+        if (mp.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT && mp.memoryHeaps[i].size > policy.vram)
+            policy.vram = mp.memoryHeaps[i].size, policy.vram_budget = has_budget ? budget.heapBudget[i] : 0;
+    // An integrated GPU's heap is the system's RAM: always Low.
+    if (properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU || policy.vram <= kLowTierVram) policy.tier = GpuTier::Low;
+    else policy.tier = policy.vram <= kMidTierVram ? GpuTier::Mid : GpuTier::High;
+    if (const auto requested = RequestedGpuTier()) policy.tier = *requested, policy.forced = true;
+    return policy;
+}
 
 bool QueueFamilySuitable(VkQueueFlags flags) {
     const VkQueueFlags want = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT | VK_QUEUE_SPARSE_BINDING_BIT;
