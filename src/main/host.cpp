@@ -77,6 +77,41 @@ bool ReplaceFile(const std::filesystem::path& source, const std::filesystem::pat
 #endif
 }
 
+bool CreateFileExclusive(const std::filesystem::path& path, std::string_view content) {
+#ifdef _WIN32
+    // Written whole beside it, then renamed without replacing: nobody reads a half-written file.
+    auto temporary = path;
+    temporary += L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+    std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+    file.write(content.data(), std::streamsize(content.size()));
+    file.close();
+    const bool written = !file.fail();
+    if (written && MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH)) return true;
+    const DWORD code = GetLastError();
+    const std::string failure = written ? HostError("Create " + path.filename().string()) : "Cannot write " + path.filename().string();
+    std::error_code ignored;
+    std::filesystem::remove(temporary, ignored);
+    if (written && (code == ERROR_ALREADY_EXISTS || code == ERROR_FILE_EXISTS)) return false;
+    throw std::runtime_error(failure);
+#else
+    const int file = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+    if (file < 0) {
+        if (errno == EEXIST) return false;
+        throw std::runtime_error(HostError("Create " + path.filename().string()));
+    }
+    size_t done = 0;
+    while (done < content.size()) {
+        const ssize_t n = write(file, content.data() + done, content.size() - done);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        done += size_t(n);
+    }
+    if (close(file) == 0 && done == content.size()) return true;
+    unlink(path.c_str());
+    throw std::runtime_error("Cannot write " + path.filename().string());
+#endif
+}
+
 [[noreturn]] void ExitImmediately(int status) {
 #ifdef _WIN32
     TerminateProcess(GetCurrentProcess(), status);

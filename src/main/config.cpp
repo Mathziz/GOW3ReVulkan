@@ -219,9 +219,7 @@ std::array<std::pair<std::string_view, std::string>, 11> ExtrasValues(const Conf
         {"remove_dof_spartan", flag(config.remove_dof_spartan)},
     }};
 }
-} // namespace
-
-void SaveMenuConfig(const std::filesystem::path& path, const Config& config) {
+std::vector<std::pair<std::string_view, std::string>> MenuValues(const Config& config) {
     const auto rate = std::ranges::find(FrameRates, config.fps, &FrameRate::nominal);
     if (config.resolution >= Resolutions.size() || rate == FrameRates.end() ||
         std::ranges::find(AnisotropyLevels, config.anisotropy) == AnisotropyLevels.end() ||
@@ -250,7 +248,18 @@ void SaveMenuConfig(const std::filesystem::path& path, const Config& config) {
     };
     const auto extras = ExtrasValues(config);
     values.insert(values.end(), extras.begin(), extras.end());
-    WriteConfigValues(path, values);
+    return values;
+}
+} // namespace
+
+bool CreateConfig(const std::filesystem::path& path, const Config& config) {
+    std::string content;
+    for (const auto& [key, value] : MenuValues(config)) content += std::format("{}={}\n", key, value);
+    return CreateFileExclusive(path, content);
+}
+
+void SaveMenuConfig(const std::filesystem::path& path, const Config& config) {
+    WriteConfigValues(path, MenuValues(config));
 }
 
 void SaveConfigValue(const std::filesystem::path& path, std::string_view key, std::string_view value) {

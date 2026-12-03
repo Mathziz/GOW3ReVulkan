@@ -6,6 +6,7 @@
 #include <ctime>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 #ifdef _WIN32
 #include <windows.h>
@@ -25,6 +26,9 @@ inline auto ThreadId() { return static_cast<std::uint32_t>(gettid()); }
 inline void LocalTime(std::tm& tm, std::time_t now) { localtime_r(&now, &tm); }
 #endif
 bool ReplaceFile(const std::filesystem::path& source, const std::filesystem::path& destination);
+// Creates `path` with `content`, only if nothing is there yet: false, leaving it alone, when it exists (another instance
+// created it first). Throws on any other failure.
+bool CreateFileExclusive(const std::filesystem::path& path, std::string_view content);
 [[noreturn]] void ExitImmediately(int status);
 // Port directory beside eboot.bin and its folders, each created by its first writer (Logs by PreparePortDirectory). The log and
 // the debug recordings (gow3.log, debug dump archives, draw shadows) are files in Logs; what a debug run dumps goes under Dumps.

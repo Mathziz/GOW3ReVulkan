@@ -100,6 +100,8 @@ struct Config {
 // something it could not read, which stays as it is.
 enum class ConfigFile { Absent, Loaded, Unreadable };
 Config LoadConfig(const std::filesystem::path& path, ConfigFile* found = nullptr);
+// The first config.cfg, with the menu's options: false, writing nothing, when one exists already.
+bool CreateConfig(const std::filesystem::path& path, const Config& config);
 void SaveMenuConfig(const std::filesystem::path& path, const Config& config);
 void SaveExtrasConfig(const std::filesystem::path& path, const Config& config);
 // Sets one option of config.cfg, keeping the rest of the file as it is.
