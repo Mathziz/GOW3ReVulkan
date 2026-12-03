@@ -12,6 +12,9 @@ void Initialize(SDL_Window* window, const Config& config);
 void Flipped(u64 address, bool bgra, u64 frame_id);
 // VideoOut gamma (sceVideoOutAdjustColor, 0.1 to 2; 1: none), applied from the next presented frame.
 void SetGamma(float gamma);
+// AMD FidelityFX RCAS over the presented image, 0 (off) to 100, applied from the next presented frame. Any thread.
+void SetSharpness(u32 percent);
+u32 Sharpness();
 void BeforeInput();
 u64 EndSimulation();
 void BeginRender(u64 frame_id);

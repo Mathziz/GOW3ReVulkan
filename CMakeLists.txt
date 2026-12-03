@@ -132,6 +132,11 @@ add_custom_command(OUTPUT ${easu_spv}
     COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -I ${easu_dir} ${easu_dir}/easu.comp -o ${easu_spv}
     DEPENDS ${easu_dir}/easu.comp ${easu_dir}/ffx_a.h ${easu_dir}/ffx_fsr1.h VERBATIM)
 target_sources(gow3 PRIVATE ${easu_spv})
+set(rcas_spv ${CMAKE_CURRENT_BINARY_DIR}/rcas_spv.inc)
+add_custom_command(OUTPUT ${rcas_spv}
+    COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num -I ${easu_dir} ${easu_dir}/rcas.comp -o ${rcas_spv}
+    DEPENDS ${easu_dir}/rcas.comp ${easu_dir}/ffx_a.h ${easu_dir}/ffx_fsr1.h VERBATIM)
+target_sources(gow3 PRIVATE ${rcas_spv})
 set(fxaa_spv ${CMAKE_CURRENT_BINARY_DIR}/fxaa_spv.inc)
 add_custom_command(OUTPUT ${fxaa_spv}
     COMMAND ${Vulkan_GLSLC_EXECUTABLE} --target-env=vulkan1.3 -O -mfmt=num ${SRC}/present/fxaa/fxaa.comp -o ${fxaa_spv}

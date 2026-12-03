@@ -31,7 +31,7 @@ using Vulkan::Check;
 struct Scaled { VkImage image{}; VkDeviceMemory memory{}; VkImageView view{}; VkExtent2D size{}; VkFormat format{}; bool in_general{}; };
 struct Buffer { VkBuffer buffer{}; VkDeviceMemory memory{}; VkDeviceSize size{}; };
 struct CmaaState { Scaled edges, heads, output; std::array<Buffer, 5> buffers; };
-struct Frame { VkCommandBuffer cmd; VkFence fence; VkSemaphore acquired; VkImageView game{}, linear{}; VkImage game_image{}; VkFormat game_format{}; std::vector<Scaled> scaled; CmaaState cmaa; Scaled fxaa; bool probed{}; };
+struct Frame { VkCommandBuffer cmd; VkFence fence; VkSemaphore acquired; VkImageView game{}, linear{}; VkImage game_image{}; VkFormat game_format{}; std::vector<Scaled> scaled; CmaaState cmaa; Scaled fxaa, rcas; bool probed{}; };
 SDL_Window* window;
 VkDevice device;
 VkQueue queue;
@@ -82,6 +82,8 @@ VkQueryPool probe_queries;
 VkDescriptorSetLayout easu_set;
 VkPipelineLayout easu_layout;
 VkPipeline easu_pipeline;
+VkPipeline rcas_pipeline;  // shares EASU's layout: a sampled input and a storage output
+std::atomic<u32> rcas_sharpness{};  // percent; 0: no pass and no image
 VkDescriptorSetLayout cmaa_set;
 VkPipelineLayout cmaa_layout;
 std::array<VkPipeline, 4> cmaa_pipelines;
@@ -97,6 +99,9 @@ AntiAliasing anti_aliasing;
 PFN_vkCmdPushDescriptorSetKHR push_descriptor;
 constexpr u32 easu_spv[]{
 #include "easu_spv.inc"
+};
+constexpr u32 rcas_spv[]{
+#include "rcas_spv.inc"
 };
 constexpr u32 cmaa0_spv[]{
 #include "cmaa2_0_spv.inc"
@@ -309,10 +314,10 @@ VkImageView Upscale(Frame& frame, VkImageView source, VkExtent2D input, VkExtent
         push_descriptor(frame.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, easu_layout, 0, 2, writes);
         vkCmdPushConstants(frame.cmd, easu_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(constants), constants);
         vkCmdDispatch(frame.cmd, (next.width + 15) / 16, (next.height + 15) / 16, 1);
-        const bool more = next.width < output.width || next.height < output.height;
+        const bool more = next.width < output.width || next.height < output.height; // the last one is also read by RCAS
         const VkMemoryBarrier2 memory{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
             .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, .srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-            .dstStageMask = more ? VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | (more ? 0 : VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT),
             .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT};
         const VkDependencyInfo after{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &memory};
         vkCmdPipelineBarrier2(frame.cmd, &after);
@@ -321,6 +326,33 @@ VkImageView Upscale(Frame& frame, VkImageView source, VkExtent2D input, VkExtent
     for (size_t i = stage; i < frame.scaled.size(); ++i) FreeScaled(frame.scaled[i]);
     frame.scaled.resize(stage);
     return source;
+}
+
+// AMD FidelityFX RCAS over the image about to be scaled to the swapchain (EASU's output when it enlarged).
+VkImageView ApplyRcas(Frame& frame, VkImageView source, VkExtent2D size, u32 percent) {
+    auto& out = frame.rcas;
+    ResizeScaled(out, size);
+    if (!out.in_general) {
+        out.in_general = true;
+        const VkImageMemoryBarrier2 transition{.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+            .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+            .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL, .image = out.image,
+            .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+        const VkDependencyInfo before{.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &transition};
+        vkCmdPipelineBarrier2(frame.cmd, &before);
+    }
+    const VkDescriptorImageInfo desc[2]{{sampler, source, VK_IMAGE_LAYOUT_GENERAL}, {VK_NULL_HANDLE, out.view, VK_IMAGE_LAYOUT_GENERAL}};
+    const VkWriteDescriptorSet writes[2]{
+        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = 0, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &desc[0]},
+        {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = 1, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, .pImageInfo = &desc[1]}};
+    constexpr float kMaxStops = 2.f; // the weakest setting keeps a quarter of the full sharpening
+    const float stops = kMaxStops * float(100 - percent) / 100.f;
+    vkCmdBindPipeline(frame.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, rcas_pipeline);
+    push_descriptor(frame.cmd, VK_PIPELINE_BIND_POINT_COMPUTE, easu_layout, 0, 2, writes);
+    vkCmdPushConstants(frame.cmd, easu_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(stops), &stops);
+    vkCmdDispatch(frame.cmd, (size.width + 7) / 8, (size.height + 7) / 8, 1);
+    ComputeBarrier(frame.cmd, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT);
+    return out.view;
 }
 
 // The sRGB (srgb) or UNORM sibling of an 8-bit format, or UNDEFINED. sRGB display buffers are sampled through the UNORM view,
@@ -528,10 +560,13 @@ void Draw(s64 latch, u64 address, bool bgra, u64 guest_frame) {
     if (shown && scaling == ScalingFilter::Fsr1 && area.extent.width >= input.width && area.extent.height >= input.height &&
         (area.extent.width > input.width || area.extent.height > input.height)) {
         source = Upscale(frame, source, input, area.extent);
+        input = area.extent;
     } else if (!frame.scaled.empty()) {
         for (auto& s : frame.scaled) FreeScaled(s);
         frame.scaled.clear();
     }
+    if (const u32 percent = rcas_sharpness.load(std::memory_order_relaxed); !percent) FreeScaled(frame.rcas);
+    else if (shown) source = ApplyRcas(frame, source, input, percent);
     // The bars are cleared; a buffer that fills the window overwrites every pixel.
     const bool covers = shown && area.extent.width == extent.width && area.extent.height == extent.height;
     const VkRenderingAttachmentInfo color{.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = views[index],
@@ -670,7 +705,7 @@ void main() { color = vec4(pow(max(filtered(uv).rgb, 0.0), vec3(gamma)), 1.0); }
     Check(vkCreatePipelineLayout(device, &layout_info, nullptr, &pipeline_layout), "Create presentation pipeline layout");
     push_descriptor = reinterpret_cast<PFN_vkCmdPushDescriptorSetKHR>(vkGetDeviceProcAddr(device, "vkCmdPushDescriptorSetKHR"));
     if (!push_descriptor) throw std::runtime_error("vkCmdPushDescriptorSetKHR is missing");
-    if (config.scaling_filter == ScalingFilter::Fsr1) {
+    {
         const VkDescriptorSetLayoutBinding bindings[2]{
             {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT},
             {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT}};
@@ -681,7 +716,8 @@ void main() { color = vec4(pow(max(filtered(uv).rgb, 0.0), vec3(gamma)), 1.0); }
         const VkPipelineLayoutCreateInfo layout{.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
             .setLayoutCount = 1, .pSetLayouts = &easu_set, .pushConstantRangeCount = 1, .pPushConstantRanges = &constants};
         Check(vkCreatePipelineLayout(device, &layout, nullptr, &easu_layout), "Create FSR pipeline layout");
-        easu_pipeline = CreateCompute(easu_spv, easu_layout);
+        if (config.scaling_filter == ScalingFilter::Fsr1) easu_pipeline = CreateCompute(easu_spv, easu_layout);
+        rcas_pipeline = CreateCompute(rcas_spv, easu_layout);
     }
     if (config.anti_aliasing == AntiAliasing::Fxaa) {
         const VkDescriptorSetLayoutBinding bindings[2]{
@@ -847,6 +883,8 @@ void Flipped(u64 address, bool bgra, u64 frame_id) {
 }
 
 void SetGamma(float value) { output_gamma.store(value, std::memory_order_relaxed); }
+void SetSharpness(u32 percent) { rcas_sharpness.store(std::min(percent, 100u), std::memory_order_relaxed); }
+u32 Sharpness() { return rcas_sharpness.load(std::memory_order_relaxed); }
 
 void BeforeInput() { if (auto* t = timing.load(std::memory_order_acquire)) t->BeginInput(); }
 u64 EndSimulation() { if (auto* t = timing.load(std::memory_order_acquire)) return t->EndSimulation(); return 0; }
@@ -863,6 +901,7 @@ u64 FrameForFlip() { return render_frame ? render_frame : rendered_frame.load(st
 void Initialize(SDL_Window* sdl_window, const Config& config) {
     window = sdl_window;
     scaling = config.scaling_filter;
+    SetSharpness(config.rcas_sharpness);
     anti_aliasing = config.anti_aliasing;
     const auto& vk = Vulkan::Get();
     device = vk.device;

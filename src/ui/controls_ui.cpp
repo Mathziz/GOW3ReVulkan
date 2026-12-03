@@ -27,6 +27,7 @@
 #include "main/host.h"
 #include "patches/extras.h"
 #include "present/fps_overlay.h"
+#include "present/presenter.h"
 #include "present/window.h"
 
 namespace Gow3::ControlsUi {
@@ -370,19 +371,20 @@ constexpr Tool tools[]{
 
 // A row of a tab: `id` is a Setting, an Extras::Toggle (Count: vibration) or a ToolId, by kind. A new section name starts a
 // heading.
-enum class Kind { Setting, Extra, Tool, FpsCounter };
+enum class Kind { Setting, Extra, Tool, FpsCounter, Sharpness };
 struct Item { const char* section; Kind kind; u32 id; };
 constexpr Item Option(const char* section, Setting setting) { return {section, Kind::Setting, u32(setting)}; }
 constexpr Item Extra(const char* section, Extras::Toggle toggle) { return {section, Kind::Extra, u32(toggle)}; }
 constexpr Item Run(const char* section, ToolId tool) { return {section, Kind::Tool, tool}; }
 constexpr Item FpsCounterRow(const char* section) { return {section, Kind::FpsCounter, 0}; }
+constexpr Item SharpnessRow(const char* section) { return {section, Kind::Sharpness, 0}; }
 
 const ExtraItem& ExtraOf(u32 toggle) { return *std::ranges::find(extras, Extras::Toggle(toggle), &ExtraItem::toggle); }
 
 using Extras::Toggle;
 constexpr Item graphics_items[]{
     Option("Graphics", Setting::Msaa), Option("Graphics", Setting::Filtering), Option("Graphics", Setting::PostEffects),
-    Option("Graphics", Setting::Scaler), Option("Graphics", Setting::Shadows),
+    Option("Graphics", Setting::Scaler), Option("Graphics", Setting::Shadows), SharpnessRow("Graphics"),
     Extra("Visual", Toggle::RemoveMotionBlur), Extra("Visual", Toggle::RemoveDofSpartan),
 };
 constexpr Item display_items[]{
@@ -445,6 +447,7 @@ private:
     void DrawControlsPane(const Layout& L, ImDrawList* list, ImFont* font);
     void DrawSettingPane(const Layout& L, ImDrawList* list, ImFont* font, Setting setting);
     void DrawFpsPane(const Layout& L, ImDrawList* list, ImFont* font);
+    void DrawSharpnessPane(const Layout& L, ImDrawList* list, ImFont* font);
     void DrawExtraPane(const Layout& L, ImDrawList* list, ImFont* font, const ExtraItem& entry);
     Act DrawToolPane(const Layout& L, ImDrawList* list, ImFont* font, const Tool& tool);
     void BeginList(const char* id, const Layout& L);
@@ -455,6 +458,9 @@ private:
     void ItemRow(int row, const Item& item, ImFont* font);
     void SettingRow(int row, Setting setting, ImFont* font);
     void FpsRow(int row, ImFont* font);
+    void SharpnessSliderRow(int row, ImFont* font);
+    // The value a click or drag on a slider's arrows or track asks for, or `value`.
+    u32 SliderValue(int row, const UI::SliderHits& hits, u32 value);
     void ExtraRow(int row, const ExtraItem& item, ImFont* font);
     void DrawCard(ImFont* font, const ImRect& bb, float right, float t, const std::string& name, bool disabled = false);
     float DrawPaneTitle(const Layout& L, ImDrawList* list, ImFont* font, const char* title);
@@ -468,11 +474,13 @@ private:
     void Step(Setting setting, int direction);
     void SetExtra(const ExtraItem& item, bool on);
     void StepVibration(bool up);
+    void SetVibration(u32 percent);
+    void SetSharpness(u32 percent);
     void Adjust(const Item& item, bool right);
     void Activate(const Item& item);
     void ResetCheats();
     Config Selected() const;
-    void SaveExtras();
+    void SaveLive(); // the options that apply at once
 
     // Where a row puts its card, arrow and the two input boxes (gamepad, then keyboard), from the row's right edge.
     struct Columns { float card_right, pad_min, pad_max, key_min, key_max, glyph_h; };
@@ -489,7 +497,7 @@ private:
     bool from_title{};   // set before publishing the layer; the boot options change only from the title menu
     Config boot_config;  // set once, before the game runs
     // Only the drawing thread from here on.
-    bool closing{}, armed{}, first{}, pin{}, swallow{}, extras_dirty{}, dragging_slider{}; // swallow: the input that ended a capture is still held
+    bool closing{}, armed{}, first{}, pin{}, swallow{}, extras_dirty{}, sharpness_dirty{}, dragging_slider{}; // swallow: the input that ended a capture is still held
     bool compile_scheduled{};
     Act tool_error{Act::None};
     int tab{}, focus[tab_count]{}, scroll_to{-1}, activated{-1}, capturing{-1};
@@ -502,7 +510,8 @@ private:
 Screen screen;
 
 void Screen::Start() {
-    closing = false, armed = false, first = true, pin = true, swallow = false, extras_dirty = false, dragging_slider = false;
+    closing = false, armed = false, first = true, pin = true, swallow = false, extras_dirty = false, sharpness_dirty = false;
+    dragging_slider = false;
     tab = 0, scroll_to = -1, activated = -1, capturing = -1;
     std::ranges::fill(focus, 0);
     tool_error = Act::None;
@@ -567,11 +576,24 @@ void Screen::SetExtra(const ExtraItem& item, bool on) {
     extras_dirty = true;
 }
 
-void Screen::StepVibration(bool up) {
-    const u32 current = Extras::Vibration();
-    Extras::SetVibration(up ? std::min(100u, current + 10u) : current >= 10u ? current - 10u : 0u);
+constexpr u32 kSliderStep = 10;
+
+u32 Stepped(u32 value, bool up) { return up ? std::min(100u, value + kSliderStep) : value >= kSliderStep ? value - kSliderStep : 0u; }
+u32 Cycled(u32 value) { return value >= 100u ? 0u : std::min(100u, value + kSliderStep); } // Cross alone walks the whole range
+
+void Screen::SetVibration(u32 percent) {
+    if (percent == Extras::Vibration()) return;
+    Extras::SetVibration(percent);
     extras_dirty = true;
 }
+
+void Screen::SetSharpness(u32 percent) {
+    if (percent == Presenter::Sharpness()) return;
+    Presenter::SetSharpness(percent);
+    sharpness_dirty = true;
+}
+
+void Screen::StepVibration(bool up) { SetVibration(Stepped(Extras::Vibration(), up)); }
 
 // The counter belongs to the window's thread: it switches (and saves the choice) as F10 does.
 void ToggleFpsCounter() {
@@ -581,7 +603,9 @@ void ToggleFpsCounter() {
 }
 
 void Screen::Adjust(const Item& item, bool right) {
-    if (item.kind == Kind::FpsCounter) {
+    if (item.kind == Kind::Sharpness) {
+        SetSharpness(Stepped(Presenter::Sharpness(), right));
+    } else if (item.kind == Kind::FpsCounter) {
         if (FpsOverlay::Shown() != right) ToggleFpsCounter();
     } else if (item.kind == Kind::Setting) {
         Step(Setting(item.id), right ? 1 : -1);
@@ -593,16 +617,16 @@ void Screen::Adjust(const Item& item, bool right) {
 }
 
 void Screen::Activate(const Item& item) {
-    if (item.kind == Kind::FpsCounter) {
+    if (item.kind == Kind::Sharpness) {
+        SetSharpness(Cycled(Presenter::Sharpness()));
+    } else if (item.kind == Kind::FpsCounter) {
         ToggleFpsCounter();
     } else if (item.kind == Kind::Setting) {
         Step(Setting(item.id), 1);
     } else if (item.kind == Kind::Extra) {
         const ExtraItem& extra = ExtraOf(item.id);
         if (!extra.slider) return SetExtra(extra, !Extras::Enabled(extra.toggle));
-        const u32 current = Extras::Vibration(); // Cross alone walks the whole range
-        Extras::SetVibration(current >= 100u ? 0u : std::min(100u, current + 10u));
-        extras_dirty = true;
+        SetVibration(Cycled(Extras::Vibration()));
     }
 }
 
@@ -610,9 +634,8 @@ void Screen::ResetCheats() {
     for (const Item& item : pages[tab].items) {
         if (item.kind != Kind::Extra) continue;
         const ExtraItem& extra = ExtraOf(item.id);
-        if (extra.slider) Extras::SetVibration(Config{}.vibration);
-        else Extras::SetEnabled(extra.toggle, false);
-        extras_dirty = true;
+        if (extra.slider) SetVibration(Config{}.vibration);
+        else SetExtra(extra, false);
     }
 }
 
@@ -620,12 +643,20 @@ Config Screen::Selected() const {
     Config config = boot_config;
     Apply(values, config);
     Extras::WriteToConfig(config);
+    config.rcas_sharpness = Presenter::Sharpness();
     return config;
 }
 
-void Screen::SaveExtras() {
+void Screen::SaveLive() {
     if (extras_dirty) Extras::Save();
-    extras_dirty = false;
+    if (sharpness_dirty) {
+        try {
+            SaveConfigValue(PortDirectory() / PortDir::Settings / "config.cfg", "rcas_sharpness", std::to_string(Presenter::Sharpness()));
+        } catch (const std::exception& error) {
+            Log(fmt::format("Cannot save the sharpening: {}", error.what()));
+        }
+    }
+    extras_dirty = sharpness_dirty = false;
 }
 
 void Screen::MoveKeyboardFocus() {
@@ -808,6 +839,7 @@ void Screen::ItemRow(int row, const Item& item, ImFont* font) {
     if (item.kind == Kind::Setting) return SettingRow(row, Setting(item.id), font);
     if (item.kind == Kind::Extra) return ExtraRow(row, ExtraOf(item.id), font);
     if (item.kind == Kind::FpsCounter) return FpsRow(row, font);
+    if (item.kind == Kind::Sharpness) return SharpnessSliderRow(row, font);
     ImRect bb;
     const float t = BeginRow(row, (kCard + 12.0f) * S, bb);
     if (t >= 0.0f) DrawCard(font, bb, bb.Max.x, t, Tr(tools[item.id].name));
@@ -852,6 +884,38 @@ void Screen::FpsRow(int row, ImFont* font) {
     }
 }
 
+u32 Screen::SliderValue(int row, const UI::SliderHits& hits, u32 value) {
+    if (!armed) return value;
+    const ImVec2 mouse = GetIO().MousePos;
+    if (IsMouseClicked(ImGuiMouseButton_Left)) {
+        const bool left = ImRect{hits.left_min, hits.left_max}.Contains(mouse), right = ImRect{hits.right_min, hits.right_max}.Contains(mouse);
+        const bool track = ImRect{{hits.track_min.x - 6.0f * S, hits.track_min.y}, {hits.track_max.x + 6.0f * S, hits.track_max.y}}.Contains(mouse);
+        if (!left && !right && !track) return value;
+        focus[tab] = row;
+        activated = -1;
+        if (left || right) return Stepped(value, right);
+        dragging_slider = true;
+    }
+    if (!dragging_slider || focus[tab] != row || !IsMouseDown(ImGuiMouseButton_Left)) return value;
+    NavMoveRequestCancel();
+    const float norm = std::clamp((mouse.x - hits.track_min.x) / std::max(1.0f, hits.track_max.x - hits.track_min.x), 0.0f, 1.0f);
+    return u32(std::lround(norm * 100.0f / kSliderStep)) * kSliderStep;
+}
+
+void Screen::SharpnessSliderRow(int row, ImFont* font) {
+    const float base = kCard * S;
+    ImRect bb;
+    const float t = BeginRow(row, base + 12.0f * S, bb);
+    if (t < 0.0f) return;
+    auto* draw = GetWindowDrawList();
+    const ImVec2 box_min{bb.Max.x - 214.0f * S, bb.Min.y + 6.0f * S}, box_max{bb.Max.x, bb.Min.y + 6.0f * S + base};
+    DrawCard(font, bb, box_min.x - 22.0f * S, t, Tr("RCAS Sharpening"));
+    draw->AddRectFilled(box_min, box_max, IM_COL32(18, 5, 5, 255), 3.0f * S);
+    draw->AddRect(box_min, box_max, Fade(Theme::GoldBronze, 0.35f + 0.40f * t), 3.0f * S, 0, 1.2f);
+    const UI::SliderHits hits = UI::DrawDiamondSlider(draw, box_min, box_max, S, t, Presenter::Sharpness(), font);
+    SetSharpness(SliderValue(row, hits, Presenter::Sharpness()));
+}
+
 void Screen::ExtraRow(int row, const ExtraItem& item, ImFont* font) {
     const float base = kCard * S;
     ImRect bb;
@@ -873,37 +937,17 @@ void Screen::ExtraRow(int row, const ExtraItem& item, ImFont* font) {
     draw->AddRectFilled(box_min, box_max, IM_COL32(18, 5, 5, 255), 3.0f * S);
     draw->AddRect(box_min, box_max, Fade(Theme::GoldBronze, avail ? (0.35f + 0.40f * t) : 0.18f), 3.0f * S, 0, 1.2f);
 
+    if (item.slider) {
+        const UI::SliderHits hits = UI::DrawDiamondSlider(draw, box_min, box_max, S, t, Extras::Vibration(), font);
+        SetVibration(SliderValue(row, hits, Extras::Vibration()));
+        return;
+    }
+
     const ImVec2 mouse = GetIO().MousePos;
     const bool clicked = armed && IsMouseClicked(ImGuiMouseButton_Left);
     const auto in_rect = [&](ImVec2 rmin, ImVec2 rmax) {
         return mouse.x >= rmin.x && mouse.x <= rmax.x && mouse.y >= rmin.y && mouse.y <= rmax.y;
     };
-
-    if (item.slider) {
-        const UI::SliderHits hits = UI::DrawDiamondSlider(draw, box_min, box_max, S, t, Extras::Vibration(), font);
-        if (clicked) {
-            if (in_rect(hits.left_min, hits.left_max) || in_rect(hits.right_min, hits.right_max)) {
-                focus[tab] = row;
-                StepVibration(in_rect(hits.right_min, hits.right_max));
-                activated = -1;
-            } else if (in_rect({hits.track_min.x - 6.0f * S, hits.track_min.y},
-                               {hits.track_max.x + 6.0f * S, hits.track_max.y})) {
-                focus[tab] = row;
-                dragging_slider = true;
-                activated = -1;
-            }
-        }
-        if (dragging_slider && focus[tab] == row && armed && IsMouseDown(ImGuiMouseButton_Left)) {
-            NavMoveRequestCancel();
-            const float norm = std::clamp((mouse.x - hits.track_min.x) / std::max(1.0f, hits.track_max.x - hits.track_min.x), 0.0f, 1.0f);
-            const u32 val = static_cast<u32>(std::lround(norm * 10.0f)) * 10u;
-            if (val != Extras::Vibration()) {
-                Extras::SetVibration(val);
-                extras_dirty = true;
-            }
-        }
-        return;
-    }
 
     const bool on = avail && Extras::Enabled(item.toggle);
     UI::DrawToggleSelector(draw, box_min, box_max, S, t, on, avail, font);
@@ -959,6 +1003,7 @@ Act Screen::DrawPage(const Layout& L, ImDrawList* list, ImFont* font) {
     else if (item->kind == Kind::Setting) DrawSettingPane(L, list, font, Setting(item->id));
     else if (item->kind == Kind::Extra) DrawExtraPane(L, list, font, ExtraOf(item->id));
     else if (item->kind == Kind::FpsCounter) DrawFpsPane(L, list, font);
+    else if (item->kind == Kind::Sharpness) DrawSharpnessPane(L, list, font);
     else return DrawToolPane(L, list, font, tools[item->id]);
     return Act::None;
 }
@@ -994,6 +1039,14 @@ void Screen::DrawFpsPane(const Layout& L, ImDrawList* list, ImFont* font) {
                  Tr("Shows the game's frame rate and frame times in the window's top-left corner."));
     WrapText(list, text_font, body, {L.right_x, y + body * 0.6f}, L.right_w, Theme::TextMuted,
              Tr("Shortcuts: F10 shows the frame rate, F11 switches full screen, F8 reloads the controls and Ctrl + Shift + End quits."));
+}
+
+void Screen::DrawSharpnessPane(const Layout& L, ImDrawList* list, ImFont* font) {
+    const float body = std::max(17.0f, 1.24f * L.cqw);
+    auto* text_font = UI::g_font_body ? UI::g_font_body : font;
+    const float y = DrawPaneTitle(L, list, font, Tr("RCAS Sharpening"));
+    WrapText(list, text_font, body, {L.right_x, y}, L.right_w, Theme::TextMuted,
+             Tr("AMD FidelityFX RCAS sharpens the image after any upscaling, at once. 0% turns it off and uses no extra video memory."));
 }
 
 void Screen::DrawExtraPane(const Layout& L, ImDrawList* list, ImFont* font, const ExtraItem& entry) {
@@ -1145,6 +1198,8 @@ Act Screen::DrawFooter(const Layout& L, ImDrawList* list, ImFont* font) {
         hints[count++] = {UI::PS4Symbol::Triangle, Tr("Reset to defaults"), Act::Reset};
     } else if (item->kind == Kind::Setting) {
         if (!Locked(Setting(item->id))) hints[count++] = {UI::PS4Symbol::Cross, Tr("Adjust"), Act::Adjust, true};
+    } else if (item->kind == Kind::Sharpness) {
+        hints[count++] = {UI::PS4Symbol::Cross, Tr("Adjust"), Act::Adjust, true};
     } else if (item->kind == Kind::FpsCounter) {
         hints[count++] = {UI::PS4Symbol::Cross, Tr("Toggle"), Act::Toggle};
     } else if (item->kind == Kind::Extra) {
@@ -1303,7 +1358,7 @@ void Screen::Draw() {
     } else if (act == Act::None) {
         if (IsKeyDown(ImGuiKey_LeftArrow) || IsKeyDown(ImGuiKey_RightArrow) || IsKeyDown(ImGuiKey_GamepadDpadLeft) ||
             IsKeyDown(ImGuiKey_GamepadDpadRight)) NavMoveRequestCancel();
-        const bool repeat = item->kind == Kind::Extra && ExtraOf(item->id).slider;
+        const bool repeat = item->kind == Kind::Sharpness || (item->kind == Kind::Extra && ExtraOf(item->id).slider);
         const bool left = IsKeyPressed(ImGuiKey_LeftArrow, repeat) || IsKeyPressed(ImGuiKey_A, repeat) ||
                           IsKeyPressed(ImGuiKey_GamepadDpadLeft, repeat);
         const bool right = IsKeyPressed(ImGuiKey_RightArrow, repeat) || IsKeyPressed(ImGuiKey_D, repeat) ||
@@ -1315,7 +1370,7 @@ void Screen::Draw() {
 
     switch (act) {
     case Act::Close:
-        SaveExtras();
+        SaveLive();
         if (from_title && values != boot_values && !Window::RequestSettingsRestart(Selected())) Log("Cannot request settings restart");
         closing = true;
         break;
@@ -1335,7 +1390,7 @@ void Screen::Draw() {
         tool_error = compile_scheduled ? Act::None : act;
         break;
     case Act::Import: case Act::ResetSettings:
-        SaveExtras();
+        SaveLive();
         // The import restarts the game: the options changed here go to config.cfg first, or they would be lost.
         if (act == Act::Import && values != boot_values) {
             try {

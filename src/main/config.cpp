@@ -122,6 +122,10 @@ Config LoadConfig(const std::filesystem::path& path, ConfigFile* found) {
             valid = Choice(value, config.shader_mechanism, ShaderMechanisms);
         } else if (key == "lazy_aot") {
             valid = Boolean(value, config.lazy_aot);
+        } else if (key == "rcas_sharpness") {
+            unsigned parsed{};
+            const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), parsed);
+            if ((valid = error == std::errc{} && end == value.data() + value.size() && parsed <= 100)) config.rcas_sharpness = parsed;
         } else if (key == "vibration") {
             unsigned parsed{};
             const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), parsed);
@@ -230,7 +234,7 @@ std::vector<std::pair<std::string_view, std::string>> MenuValues(const Config& c
         unsigned(config.shader_recompilation) >= ShaderModes.size() ||
         unsigned(config.shader_mechanism) >= ShaderMechanisms.size() ||
         unsigned(config.button_icons) >= ButtonIconStyles.size() ||
-        config.vibration > 100)
+        config.vibration > 100 || config.rcas_sharpness > 100)
         throw std::runtime_error("Invalid menu configuration");
     const auto flag = [](bool value) { return value ? "true" : "false"; };
     std::vector<std::pair<std::string_view, std::string>> values{
@@ -240,6 +244,7 @@ std::vector<std::pair<std::string_view, std::string>> MenuValues(const Config& c
         {"nvidia_reflex", flag(config.nvidia_reflex)}, {"msaa", std::to_string(config.msaa)}, {"anisotropy", std::to_string(config.anisotropy)},
         {"anti_aliasing", std::string(AntiAliasingModes[size_t(config.anti_aliasing)])}, {"scaling_filter", std::string(ScalingFilters[size_t(config.scaling_filter)])},
         {"shadows", std::string(ShadowQualities[size_t(config.shadows)])},
+        {"rcas_sharpness", std::to_string(config.rcas_sharpness)},
         {"skip_intro", flag(config.skip_intro)},
         {"skip_videos", flag(config.skip_videos)}, {"cinematics_4k", flag(config.cinematics_4k)},
         {"button_icons", std::string(ButtonIconStyles[size_t(config.button_icons)])},

@@ -1,0 +1,24 @@
+// SPDX-FileCopyrightText: Copyright (c) 2021 Advanced Micro Devices, Inc.
+// SPDX-License-Identifier: MIT
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Attenuation in stops: 0 is the sharpest, each stop halves it.
+layout(push_constant) uniform Constants { float stops; };
+#define A_GPU 1
+#define A_GLSL 1
+#include "ffx_a.h"
+layout(set = 0, binding = 0) uniform sampler2D input_image;
+layout(set = 0, binding = 1, rgba8) uniform writeonly image2D output_image;
+#define FSR_RCAS_F 1
+AF4 FsrRcasLoadF(ASU2 p) { return texelFetch(input_image, clamp(p, ASU2(0), textureSize(input_image, 0) - 1), 0); }
+void FsrRcasInputF(inout AF1 r, inout AF1 g, inout AF1 b) {}
+#include "ffx_fsr1.h"
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() {
+    if (any(greaterThanEqual(gl_GlobalInvocationID.xy, uvec2(imageSize(output_image))))) return;
+    AU4 con;
+    FsrRcasCon(con, stops);
+    AF3 c;
+    FsrRcasF(c.r, c.g, c.b, gl_GlobalInvocationID.xy, con);
+    imageStore(output_image, ivec2(gl_GlobalInvocationID.xy), vec4(c, 1));
+}

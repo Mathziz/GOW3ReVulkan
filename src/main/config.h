@@ -81,6 +81,7 @@ struct Config {
     AntiAliasing anti_aliasing = AntiAliasing::None;
     ShadowQuality shadows = ShadowQuality::High;
     ScalingFilter scaling_filter = ScalingFilter::Bilinear;
+    unsigned rcas_sharpness = 0;            // 0 (off) to 100: AMD FidelityFX RCAS over the presented image
     ShaderRecompilation shader_recompilation = ShaderRecompilation::Async;
     ShaderMechanism shader_mechanism = ShaderMechanism::Aot;
     bool lazy_aot = true;                   // AOT builds a fixed quarter of all WAD variants per eligible launch
