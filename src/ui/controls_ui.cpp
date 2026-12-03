@@ -62,7 +62,7 @@ constexpr Action actions[]{
     {"Right Analog Down", "axis_right_y_plus", "", Glyph::StickDown},
     {"Right Analog Left", "axis_right_x_minus", "", Glyph::StickLeft},
     {"Right Analog Right", "axis_right_x_plus", "", Glyph::StickRight},
-    // Rehooked's own output: while held, the right stick follows the left one's direction (input_handler.cpp, ApplyDodge).
+    // The port's own output: while held, the right stick follows the left one's direction (input_handler.cpp, ApplyDodge).
     {"Evade", "dodge", "", Glyph::R3},
     {"D-Pad Up", "pad_up", "pad_up", Glyph::DpadUp},
     {"D-Pad Down", "pad_down", "pad_down", Glyph::DpadDown},
@@ -120,7 +120,7 @@ const std::vector<KeyInput>& KeyInputs() {
     return keys;
 }
 
-// The options of the Rehooked menu, by page.
+// The options of the ReVulkan menu, by page.
 struct Help { const char* section; const char* name; const char* text; };
 constexpr Help help[]{
     {"Display", "Resolution", "The resolution the game renders at. 1080p is the original. Higher looks sharper and needs more GPU power and video memory."},

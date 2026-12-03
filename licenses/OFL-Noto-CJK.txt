@@ -1,6 +1,6 @@
 © 2014-2021 Adobe (http://www.adobe.com/).
 
-Noto Sans CJK TC Regular, subset for the Rehooked interface and game text in save metadata.
+Noto Sans CJK TC Regular, subset for the ReVulkan interface and game text in save metadata.
 Upstream: https://github.com/notofonts/noto-cjk/tree/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans
 
 This Font Software is licensed under the SIL Open Font License,

@@ -1,4 +1,4 @@
-The preprocessor of glslang (built into GOW3rehooked through shaderc) is also covered by this notice:
+The preprocessor of glslang (built into GOW3ReVulkan through shaderc) is also covered by this notice:
 
 Copyright (c) 2002, NVIDIA Corporation.
 

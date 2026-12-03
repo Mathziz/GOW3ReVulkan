@@ -169,7 +169,7 @@ void Initialize(SDL_Window* window) {
     if (std::filesystem::exists(pad)) Gow3::UI::g_font_pad = io.Fonts->AddFontFromFileTTF(pad.string().c_str());
     if (!Gow3::UI::g_font_pad) Gow3::UI::g_font_pad = Gow3::UI::g_font_body;
 
-    // Cover the Rehooked interface and save titles in any supported script.
+    // Cover the ReVulkan interface and save titles in any supported script.
     static const unsigned char fallback_font[]{
 #include "ui_font.inc"
     };

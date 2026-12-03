@@ -941,7 +941,7 @@ std::jthread drain_thread;
 
 // Title menu hooks.
 // Title menu: entries added to the `mainShell` script of SHELL.WAD in memory (research/menu-inicial-script.md). The script is a state
-// machine run by a bytecode VM. The title menu and Rehooked submenu reuse the ten-row UIVideosSubmenuAG list group.
+// machine run by a bytecode VM. The title menu and ReVulkan submenu reuse the ten-row UIVideosSubmenuAG list group.
 namespace TitleMenu {
 constexpr u32 kQuitTarget = 0xffffff00, kBackTarget = 0xfffffe00, kPageNextTarget = 0xfffffd00, kHelpTarget = 0xfffffc00, kSettingTarget = 0xfffe0000,
               kMoveTarget = 0xfffd0000, kFirstItemTarget = 0xfffffb00, kBeforeNewGameTarget = 0xfffffa00, kContinueTarget = 0xfffff900,
@@ -952,11 +952,11 @@ constexpr u32 kTurnOnState = 0xe4, kMainState = 0xf8, kNewGameState = 0x114, kLo
 // Load: X requests the load; 0x14b comes with 1 when it starts and 0 when it ends (the body, from the jz on, runs only for 0);
 // 0x149 when the loaded game starts.
 constexpr u32 kLoadHandler = 0xe6b, kLoadClosedHandler = 0xe9a, kLoadClosedJump = 0xea8, kLoadClosedEnd = 0xece, kGameStartHandler = 0xecf;
-constexpr u32 kMainItemSize = 0x34, kRehookedState = kMainShellSize - 4, kHelpState = kRehookedState + kMainItemSize,
+constexpr u32 kMainItemSize = 0x34, kReVulkanState = kMainShellSize - 4, kHelpState = kReVulkanState + kMainItemSize,
               kQuitState = kHelpState + kMainItemSize, kContinueState = kQuitState + kMainItemSize,
               kContinueLoadState = kContinueState + kMainItemSize,
               kSettingsState = kContinueLoadState + 0x40, kFirstRow = kSettingsState + 0x1c;
-enum MainRow : u32 { ContinueRow, NewGameRow, LoadRow, OptionsRow, TreasuresRow, RehookedRow, HelpRow, QuitRow, kMainRows };
+enum MainRow : u32 { ContinueRow, NewGameRow, LoadRow, OptionsRow, TreasuresRow, ReVulkanRow, HelpRow, QuitRow, kMainRows };
 constexpr const char* kMainLabels[kMainRows] = {
     "Continue", "[msg_A[8001]]", "[msg_A[8002]]", "[msg_A[8003]]", "[msg_A[8004]]", "ReVulkan", "Controls and Extras", "[msg_A[4012]]",
 };
@@ -1281,8 +1281,8 @@ std::vector<u8> Build(const u8* blob) {
         for (u32 i = 0; i < entries.size(); ++i) PutBe32(at + 0xc + 4 * i, entries[i]);
     };
     struct Item { u32 row, state, up, down, select; };
-    for (const Item& item : {Item{RehookedRow, kRehookedState, kTreasuresState, kHelpState, kSettingsState},
-                             Item{HelpRow, kHelpState, kRehookedState, kQuitState, kHelpTarget},
+    for (const Item& item : {Item{ReVulkanRow, kReVulkanState, kTreasuresState, kHelpState, kSettingsState},
+                             Item{HelpRow, kHelpState, kReVulkanState, kQuitState, kHelpTarget},
                              Item{QuitRow, kQuitState, kHelpState, kFirstItemTarget, kQuitTarget},
                              Item{ContinueRow, kContinueState, kQuitState, kNewGameState, kContinueTarget}}) {
         u32 on_enter, on_leave;
@@ -1337,7 +1337,7 @@ std::vector<u8> Build(const u8* blob) {
     out.resize((out.size() + 3) & ~3);
     *reinterpret_cast<u32*>(&out[8]) = u32(out.size());
     // Keep the native handlers and replace just the two edges of the original navigation cycle.
-    for (const auto& [at, old, target] : {std::tuple{0xdee + 6, kTreasuresState, kBeforeNewGameTarget}, std::tuple{0xf81 + 6, kNewGameState, kRehookedState}}) {
+    for (const auto& [at, old, target] : {std::tuple{0xdee + 6, kTreasuresState, kBeforeNewGameTarget}, std::tuple{0xf81 + 6, kNewGameState, kReVulkanState}}) {
         if (Be32(&out[code_base + at]) != u32(old)) return {};
         PutBe32(&out[code_base + at], target);
     }
