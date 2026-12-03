@@ -99,13 +99,13 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName", "GOW3rehooked"
+            VALUE "CompanyName", "GOW3ReVulkan"
             VALUE "FileDescription", "@description@"
             VALUE "FileVersion", "@text@"
             VALUE "InternalName", "@file_name@"
-            VALUE "LegalCopyright", "GPL-2.0-or-later, https://github.com/cuesta4/GOW3rehooked"
+            VALUE "LegalCopyright", "GPL-2.0-or-later, https://github.com/Mathziz/GOW3ReVulkan, based on GOW3rehooked by cuesta4"
             VALUE "OriginalFilename", "@file_name@"
-            VALUE "ProductName", "GOW3rehooked"
+            VALUE "ProductName", "GOW3ReVulkan"
             VALUE "ProductVersion", "@text@"
         END
     END
@@ -121,7 +121,7 @@ endfunction()
 # One executable on Windows: antivirus machine learning flagged the small launchers of v0.1.5 to v0.2.1, never the
 # executable that holds the whole game. gow3_debug.cmd starts it with --debug.
 add_executable(gow3 WIN32 ${gow3_sources})
-gow3_version_resource(gow3 gow3.exe "GOW3rehooked")
+gow3_version_resource(gow3 gow3.exe "GOW3ReVulkan")
 if(NOT WIN32)
     # The debug launcher starts the same game with GOW3_DEBUG=1.
     add_executable(gow3_debug ${SRC}/main/gow3_debug.cpp)
