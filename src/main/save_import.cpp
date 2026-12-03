@@ -598,6 +598,22 @@ fs::path AutosaveArchive(const fs::path& destination, const fs::path& stage) {
     return destination / name;
 }
 
+// The patched game lists 64 manual slots (patches/memory_patcher.cpp): a save past them would be hidden.
+bool FitsManualSlots(const fs::path& destination, const std::vector<fs::path>& incoming) {
+    constexpr size_t kManualSlots = 64;
+    std::error_code error;
+    size_t used = 0, added = 0;
+    for (const auto& entry : fs::directory_iterator(destination)) {
+        const auto name = entry.path().filename();
+        if (name != "AUTOSAVE" && name != "USERDATA" && SaveInstance::IsSearchableSlot(entry.path(), error)) ++used;
+    }
+    for (const auto& name : incoming) {
+        // An incoming AUTOSAVE turns the current one into a manual slot.
+        if (name != "AUTOSAVE" || SaveInstance::IsSearchableSlot(destination / name, error)) ++added;
+    }
+    return !added || used + added <= kManualSlots;
+}
+
 bool MoveNoReplace(const fs::path& from, const fs::path& to) {
 #ifdef _WIN32
     return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH);
@@ -713,6 +729,8 @@ size_t Import(Source source, const SaveSet& saves) {
         }
         if (ready.empty()) throw std::runtime_error("There are no new saves to import.");
         fs::create_directories(destination);
+        if (!FitsManualSlots(destination, ready))
+            throw std::runtime_error("The imported saves would not fit in the 64 manual slots.");
         for (const auto& name : ready) {
             const auto target = destination / name;
             if (name == "AUTOSAVE" && PlainEntry(target, true)) {
