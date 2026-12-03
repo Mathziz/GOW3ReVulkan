@@ -1229,7 +1229,7 @@ void Screen::Draw() {
     if (!IsMouseDown(ImGuiMouseButton_Left)) dragging_slider = false;
 
     Act act = Act::None;
-    if (Begin("Controls and Extras##HelpControls", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus)) {
+    if (Begin("ReVulkan##Options", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus)) {
         auto* list = GetWindowDrawList();
         auto* font = UI::g_font_cinzel ? UI::g_font_cinzel : GetFont();
         UI::DrawBasaltBackground(list, {0, 0}, io.DisplaySize);

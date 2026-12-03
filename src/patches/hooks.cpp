@@ -943,7 +943,7 @@ std::jthread drain_thread;
 // Title menu: entries added to the `mainShell` script of SHELL.WAD in memory (research/menu-inicial-script.md). The script is a state
 // machine run by a bytecode VM. The title menu and ReVulkan submenu reuse the ten-row UIVideosSubmenuAG list group.
 namespace TitleMenu {
-constexpr u32 kQuitTarget = 0xffffff00, kBackTarget = 0xfffffe00, kPageNextTarget = 0xfffffd00, kHelpTarget = 0xfffffc00, kSettingTarget = 0xfffe0000,
+constexpr u32 kQuitTarget = 0xffffff00, kBackTarget = 0xfffffe00, kPageNextTarget = 0xfffffd00, kOptionsTarget = 0xfffffc00, kSettingTarget = 0xfffe0000,
               kMoveTarget = 0xfffd0000, kFirstItemTarget = 0xfffffb00, kBeforeNewGameTarget = 0xfffffa00, kContinueTarget = 0xfffff900,
               kRefreshContinueTarget = 0xfffff800;
 constexpr u32 kMainShellSize = 0xc1e0, kRows = 10, kRowSize = 192, kLabelSize = 96;
@@ -952,15 +952,16 @@ constexpr u32 kTurnOnState = 0xe4, kMainState = 0xf8, kNewGameState = 0x114, kLo
 // Load: X requests the load; 0x14b comes with 1 when it starts and 0 when it ends (the body, from the jz on, runs only for 0);
 // 0x149 when the loaded game starts.
 constexpr u32 kLoadHandler = 0xe6b, kLoadClosedHandler = 0xe9a, kLoadClosedJump = 0xea8, kLoadClosedEnd = 0xece, kGameStartHandler = 0xecf;
-constexpr u32 kMainItemSize = 0x34, kReVulkanState = kMainShellSize - 4, kHelpState = kReVulkanState + kMainItemSize,
-              kQuitState = kHelpState + kMainItemSize, kContinueState = kQuitState + kMainItemSize,
+constexpr u32 kMainItemSize = 0x34, kReVulkanState = kMainShellSize - 4,
+              kQuitState = kReVulkanState + kMainItemSize, kContinueState = kQuitState + kMainItemSize,
               kContinueLoadState = kContinueState + kMainItemSize,
               kSettingsState = kContinueLoadState + 0x40, kFirstRow = kSettingsState + 0x1c;
-enum MainRow : u32 { ContinueRow, NewGameRow, LoadRow, OptionsRow, TreasuresRow, ReVulkanRow, HelpRow, QuitRow, kMainRows };
+enum MainRow : u32 { ContinueRow, NewGameRow, LoadRow, OptionsRow, TreasuresRow, ReVulkanRow, QuitRow, kMainRows };
 constexpr const char* kMainLabels[kMainRows] = {
-    "Continue", "[msg_A[8001]]", "[msg_A[8002]]", "[msg_A[8003]]", "[msg_A[8004]]", "ReVulkan", "Controls and Extras", "[msg_A[4012]]",
+    "Continue", "[msg_A[8001]]", "[msg_A[8002]]", "[msg_A[8003]]", "[msg_A[8004]]", "ReVulkan", "[msg_A[4012]]",
 };
 constexpr char kSelectClip[] = "menuItem0Select";
+constexpr std::string_view kOptionsLabel = "ReVulkan"; // the row that opens the options screen, here and in the pause options
 // String pool offsets (from the code base) already in the script.
 constexpr u32 kMainGroup = 0x8b5d, kVideosGroup = 0x8bfc, kHelpSelect = 0x973c, kHelpText = 0x974a; // the button help line: Select / Select + Back
 // The game's rows are single strings with proportional text and scale as a whole on focus.
@@ -1162,7 +1163,7 @@ void RefreshLanguage() {
         WriteRows();
     }
     if (!patched_options.empty())
-        WriteText(patched_options.data() + options_label_at, kLabelSize, UI::Tr("Controls and Extras"));
+        WriteText(patched_options.data() + options_label_at, kLabelSize, kOptionsLabel);
 }
 
 bool RefreshContinue(u8* script, bool in_main_menu) {
@@ -1281,9 +1282,8 @@ std::vector<u8> Build(const u8* blob) {
         for (u32 i = 0; i < entries.size(); ++i) PutBe32(at + 0xc + 4 * i, entries[i]);
     };
     struct Item { u32 row, state, up, down, select; };
-    for (const Item& item : {Item{ReVulkanRow, kReVulkanState, kTreasuresState, kHelpState, kSettingsState},
-                             Item{HelpRow, kHelpState, kReVulkanState, kQuitState, kHelpTarget},
-                             Item{QuitRow, kQuitState, kHelpState, kFirstItemTarget, kQuitTarget},
+    for (const Item& item : {Item{ReVulkanRow, kReVulkanState, kTreasuresState, kQuitState, kOptionsTarget},
+                             Item{QuitRow, kQuitState, kReVulkanState, kFirstItemTarget, kQuitTarget},
                              Item{ContinueRow, kContinueState, kQuitState, kNewGameState, kContinueTarget}}) {
         u32 on_enter, on_leave;
         focus(main_select(item.row), on_enter, on_leave);
@@ -1395,7 +1395,7 @@ std::vector<u8> BuildPauseOptions(const u8* blob) {
     std::vector<u8> out(blob, blob + symbols);
     out.resize(symbols + label_bytes);
     options_label_at = symbols + 1;
-    WriteText(out.data() + options_label_at, kLabelSize, UI::Tr("Controls and Extras"));
+    WriteText(out.data() + options_label_at, kLabelSize, kOptionsLabel);
     out.insert(out.end(), blob + symbols, blob + 4 + kResidentSize);
     out.resize((out.size() + 3) & ~3u);
     const u32 row = u32(out.size()) - 4;
@@ -1419,7 +1419,7 @@ std::vector<u8> BuildPauseOptions(const u8* blob) {
                        0x01000000 | focus(true), 0x02000000 | focus(false),
                        0x03000000 | navigate(display), 0x800000e0, 0xec,
                        0x03000000 | navigate(controls), 0x800000e4, 0xf0,
-                       0x03000000 | block(Code().Str(select_sound).Native(0x5c).Pop().Goto(kHelpTarget).End()), 0xe9};
+                       0x03000000 | block(Code().Str(select_sound).Native(0x5c).Pop().Goto(kOptionsTarget).End()), 0xe9};
     for (u32 i = 0; i < std::size(record); ++i) PutBe32(out.data() + row + 4 + i * 4, record[i]);
     out[code_base + blank_line + 1] = u8(label_ref >> 8);
     out[code_base + blank_line + 2] = u8(label_ref);
@@ -1441,7 +1441,7 @@ void PS4_SYSV_ABI Init(u8* script) {
             if (!patched.empty()) {
                 WriteRows();
             }
-            if (DebugEnabled()) Log(patched.empty() ? "Title menu: script not recognized" : "Title menu: ReVulkan, Controls and Extras and Quit entries added");
+            if (DebugEnabled()) Log(patched.empty() ? "Title menu: script not recognized" : "Title menu: Continue, ReVulkan and Quit entries added");
         }
         if (!patched.empty()) {
             WriteMainRows(Libraries::SaveData::Dialog::HasContinueSave());
@@ -1451,7 +1451,7 @@ void PS4_SYSV_ABI Init(u8* script) {
         // All resident instances must use the same blob pointer: the VM keys shared variables by it.
         static const bool ready = [original] {
             patched_options = BuildPauseOptions(original);
-            if (DebugEnabled()) Log(patched_options.empty() ? "Options menu: script not recognized" : "Options menu: Controls and Extras added");
+            if (DebugEnabled()) Log(patched_options.empty() ? "Options menu: script not recognized" : "Options menu: ReVulkan added");
             return !patched_options.empty();
         }();
         if (ready) replacement = patched_options.data();
@@ -1495,7 +1495,7 @@ void PS4_SYSV_ABI Goto(u8* script, u32 state) {
         }
         return;
     }
-    if (state == kHelpTarget && (title_script || options_script)) {
+    if (state == kOptionsTarget && (title_script || options_script)) {
         ControlsUi::Open(title_script);
         return;
     }
