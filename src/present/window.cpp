@@ -524,7 +524,7 @@ void RunEventLoop(const std::filesystem::path& log_path, const std::filesystem::
                     reset_prompt = true;
                     ImGui::Core::AcquireGamepadInputCapture();
                     Prompt::Show({.title = Tr("Reset settings"), .question = Tr("Do you want to reset the settings?"),
-                                  .notes = {Tr("The game will restart with the default Rehooked settings. Saves are preserved.")},
+                                  .notes = {Tr("The game will restart with the default ReVulkan settings. Saves are preserved.")},
                                   .choice = true, .navigate = true});
                 }
             }

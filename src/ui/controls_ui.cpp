@@ -304,7 +304,7 @@ private:
     static constexpr Tool tools[]{
         {"Compile shaders", "Forces shader precompilation on the next restart to prevent stutters.", "Schedule compilation", Act::Compile},
         {"Import saves", "Import saves from SpartanPort or shadPS4 to continue playing here.", "Choose source", Act::Import},
-        {"Reset settings", "Resets Rehooked settings. Saves are preserved.", "Reset to defaults", Act::ResetSettings},
+        {"Reset settings", "Resets ReVulkan settings. Saves are preserved.", "Reset to defaults", Act::ResetSettings},
     };
     struct Layout { float cqw, pad_x, right_edge, pad_y, grid_top, grid_h, left_w, right_x, right_w, footer_y; };
     struct Hint { UI::PS4Symbol symbol; const char* label; Act act; bool dpad_horiz = false; };

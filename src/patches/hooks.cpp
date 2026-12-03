@@ -958,7 +958,7 @@ constexpr u32 kMainItemSize = 0x34, kRehookedState = kMainShellSize - 4, kHelpSt
               kSettingsState = kContinueLoadState + 0x40, kFirstRow = kSettingsState + 0x1c;
 enum MainRow : u32 { ContinueRow, NewGameRow, LoadRow, OptionsRow, TreasuresRow, RehookedRow, HelpRow, QuitRow, kMainRows };
 constexpr const char* kMainLabels[kMainRows] = {
-    "Continue", "[msg_A[8001]]", "[msg_A[8002]]", "[msg_A[8003]]", "[msg_A[8004]]", "Rehooked", "Controls and Extras", "[msg_A[4012]]",
+    "Continue", "[msg_A[8001]]", "[msg_A[8002]]", "[msg_A[8003]]", "[msg_A[8004]]", "ReVulkan", "Controls and Extras", "[msg_A[4012]]",
 };
 constexpr char kSelectClip[] = "menuItem0Select";
 // String pool offsets (from the code base) already in the script.
@@ -1441,7 +1441,7 @@ void PS4_SYSV_ABI Init(u8* script) {
             if (!patched.empty()) {
                 WriteRows();
             }
-            if (DebugEnabled()) Log(patched.empty() ? "Title menu: script not recognized" : "Title menu: Rehooked, Controls and Extras and Quit entries added");
+            if (DebugEnabled()) Log(patched.empty() ? "Title menu: script not recognized" : "Title menu: ReVulkan, Controls and Extras and Quit entries added");
         }
         if (!patched.empty()) {
             WriteMainRows(Libraries::SaveData::Dialog::HasContinueSave());
