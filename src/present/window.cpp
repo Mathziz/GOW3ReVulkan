@@ -246,14 +246,26 @@ void SetDisplayMode(const Config& config) {
 }
 } // namespace
 
-void Open(const Config& config, bool splash) {
+void Create() {
+    if (window) return;
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) throw std::runtime_error(std::string("SDL_Init: ") + SDL_GetError());
     // The input and ImGui code use SDL_EVENT_USER through SDL_EVENT_USER + 15 directly.
     if (!(restart_event = SDL_RegisterEvents(19))) throw std::runtime_error(std::string("SDL_RegisterEvents: ") + SDL_GetError());
     restart_event += 16;
     main_menu_event = restart_event + 1;
     tools_event = restart_event + 2;
-    // The window starts at the game resolution, scaled down to fit the desktop work area when windowed.
+    // A provisional size: Open gives the window its size and mode before showing it.
+    const auto& resolution = Resolutions[Config{}.resolution];
+    window = SDL_CreateWindow("God of War III Remastered", resolution.width, resolution.height,
+                              SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
+    if (!window) throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
+    SetGameIcon();
+    Vulkan::Initialize(window);
+}
+
+void Open(const Config& config, bool splash) {
+    Create();
+    // The window takes the game resolution, scaled down to fit the desktop work area when windowed.
     const auto& resolution = Resolutions[config.resolution];
     int width = resolution.width, height = resolution.height;
     if (SDL_Rect area{}; config.display_mode == DisplayMode::Windowed && SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area)) {
@@ -261,16 +273,18 @@ void Open(const Config& config, bool splash) {
         width = int(float(width) * scale);
         height = int(float(height) * scale);
     }
-    // Exclusive, and Borderless with VRR, set a display mode: hidden until then, so the display switches once. Borderless stays on
-    // screen (not minimized, the mode kept) when it loses the focus.
+    SDL_SetWindowSize(window, width, height);
+    // Exclusive, and Borderless with VRR, set a display mode: the window is still hidden, so the display switches once.
+    // Borderless stays on screen (not minimized, the mode kept) when it loses the focus.
     const bool sets_mode = config.display_mode == DisplayMode::Fullscreen || (config.display_mode == DisplayMode::Borderless && config.vrr);
     if (config.display_mode == DisplayMode::Borderless) SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
-    window = SDL_CreateWindow("God of War III Remastered", width, height, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE |
-                              (config.display_mode == DisplayMode::Windowed ? 0 : SDL_WINDOW_FULLSCREEN) | (sets_mode ? SDL_WINDOW_HIDDEN : 0));
-    if (!window) throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
-    if (sets_mode) SetDisplayMode(config), SDL_ShowWindow(window);
-    SetGameIcon();
-    Vulkan::Initialize(window);
+    if (config.display_mode == DisplayMode::Windowed) SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    else {
+        if (sets_mode) SetDisplayMode(config);
+        if (!SDL_SetWindowFullscreen(window, true)) Log(std::format("Display: full screen not set: {}", SDL_GetError()));
+    }
+    SDL_ShowWindow(window);
+    SDL_SyncWindow(window);  // the swapchain is made at the window's final size
     ImGui::Core::Initialize(window);
     Presenter::Initialize(window, config);
     Splash::Show(!config.skip_intro, splash);
@@ -278,7 +292,7 @@ void Open(const Config& config, bool splash) {
 }
 
 namespace {
-// The message screen on a window of its own, until it is answered; closing the window ends the process.
+// The message screen on the game window with default settings, until it is answered; closing the window ends the process.
 Prompt::Answer Ask(const Prompt::Content& content) {
     Open(Config{}, false);
     Prompt::Show(content);

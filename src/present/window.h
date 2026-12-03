@@ -4,6 +4,9 @@
 #include "main/config.h"
 
 namespace Gow3::Window {
+// Starts SDL and creates the window, still hidden, with the Vulkan device on it: the GPU is known before the settings are
+// applied. Does nothing when it exists; Open calls it.
+void Create();
 // Opens the SDL window that receives keyboard, mouse and gamepad input and shows the system dialogs, with the splash screen
 // unless `splash` is false.
 void Open(const Config& config, bool splash = true);
