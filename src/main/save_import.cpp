@@ -363,7 +363,12 @@ std::vector<fs::path> FindTitleFolders(Source source, const fs::path& game, cons
                 const auto dir = EnvPath(key);
                 if (!dir.empty()) { AddDirectory(roots, dir); AddDirectory(roots, dir / "user"); }
             }
-            if (!xdg_data.empty()) AddDirectory(roots, xdg_data / "SpartanPort");
+            if (!xdg_data.empty()) {
+                AddDirectory(roots, xdg_data / "SpartanPort");
+                // Its AppImage keeps its data here (packaging/linux/AppRun).
+                AddDirectory(roots, xdg_data / "spartanport");
+                AddDirectory(roots, xdg_data / "spartanport" / "user");
+            }
         }
         const char* name = source == Source::ShadPS4 ? "shadPS4" : "SpartanPort";
         const auto executable = ExecutableDirectory();
