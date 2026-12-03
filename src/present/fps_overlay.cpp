@@ -90,6 +90,8 @@ void Show(bool show) {
     }
 }
 
+bool Shown() { return shown.load(); }
+
 void Toggle() {
     const bool show = !shown.load();
     Show(show);

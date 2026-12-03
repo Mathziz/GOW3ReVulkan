@@ -9,5 +9,6 @@ namespace Gow3::FpsOverlay {
 void Flip();
 // Shows or hides the counter; Toggle also saves the choice in config.cfg. The window's thread.
 void Show(bool shown);
+bool Shown(); // any thread
 void Toggle();
 } // namespace Gow3::FpsOverlay

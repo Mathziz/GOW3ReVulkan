@@ -26,6 +26,7 @@
 #include "input/input_handler.h"
 #include "main/host.h"
 #include "patches/extras.h"
+#include "present/fps_overlay.h"
 #include "present/window.h"
 
 namespace Gow3::ControlsUi {
@@ -369,40 +370,48 @@ constexpr Tool tools[]{
 
 // A row of a tab: `id` is a Setting, an Extras::Toggle (Count: vibration) or a ToolId, by kind. A new section name starts a
 // heading.
-enum class Kind { Setting, Extra, Tool };
+enum class Kind { Setting, Extra, Tool, FpsCounter };
 struct Item { const char* section; Kind kind; u32 id; };
 constexpr Item Option(const char* section, Setting setting) { return {section, Kind::Setting, u32(setting)}; }
 constexpr Item Extra(const char* section, Extras::Toggle toggle) { return {section, Kind::Extra, u32(toggle)}; }
-constexpr Item Run(ToolId tool) { return {nullptr, Kind::Tool, tool}; }
+constexpr Item Run(const char* section, ToolId tool) { return {section, Kind::Tool, tool}; }
+constexpr Item FpsCounterRow(const char* section) { return {section, Kind::FpsCounter, 0}; }
 
 const ExtraItem& ExtraOf(u32 toggle) { return *std::ranges::find(extras, Extras::Toggle(toggle), &ExtraItem::toggle); }
 
 using Extras::Toggle;
-constexpr Item tool_items[]{Run(CompileTool), Run(ImportTool), Run(ResetTool)};
-constexpr Item cheat_items[]{
-    Extra("Controller", Toggle::Count),
+constexpr Item graphics_items[]{
+    Option("Graphics", Setting::Msaa), Option("Graphics", Setting::Filtering), Option("Graphics", Setting::PostEffects),
+    Option("Graphics", Setting::Scaler), Option("Graphics", Setting::Shadows),
+    Extra("Visual", Toggle::RemoveMotionBlur), Extra("Visual", Toggle::RemoveDofSpartan),
+};
+constexpr Item display_items[]{
+    Option("Display", Setting::Resolution), Option("Display", Setting::Fps), Option("Display", Setting::DisplayMode),
+    Option("Display", Setting::Vrr), Option("Display", Setting::Vsync), Option("Display", Setting::Reflex),
+};
+constexpr Item control_items[]{Extra("Controller", Toggle::Count), Option("Controller", Setting::ButtonIcons)};
+constexpr Item extra_items[]{
     Extra("Cheats", Toggle::InfiniteHealth), Extra("Cheats", Toggle::InfiniteMagic), Extra("Cheats", Toggle::InfiniteItem),
     Extra("Cheats", Toggle::InfiniteRage), Extra("Cheats", Toggle::MaxRedOrbs), Extra("Cheats", Toggle::InfiniteDoubleJumps),
     Extra("Cheats", Toggle::UnlockChaos), Extra("Cheats", Toggle::AutoQte),
-    Extra("Visual", Toggle::RemoveMotionBlur), Extra("Visual", Toggle::RemoveDofSpartan),
-};
-constexpr Item setting_items[]{
-    Option("Display", Setting::Resolution), Option("Display", Setting::Fps), Option("Display", Setting::DisplayMode),
-    Option("Display", Setting::Vrr), Option("Display", Setting::Vsync), Option("Display", Setting::Reflex),
-    Option("Graphics", Setting::Msaa), Option("Graphics", Setting::Filtering), Option("Graphics", Setting::PostEffects),
-    Option("Graphics", Setting::Scaler), Option("Graphics", Setting::Shadows),
     Option("Other", Setting::SkipIntro), Option("Other", Setting::SkipVideos), Option("Other", Setting::Cinematics4K),
-    Option("Other", Setting::ButtonIcons), Option("Other", Setting::Mechanism), Option("Other", Setting::Recompilation),
-    Option("Other", Setting::LazyAot),
+};
+constexpr Item save_items[]{Run(nullptr, ImportTool)};
+constexpr Item diagnostic_items[]{
+    FpsCounterRow("Display"),
+    Option("Other", Setting::Mechanism), Option("Other", Setting::Recompilation), Option("Other", Setting::LazyAot),
+    Run("Tools", CompileTool), Run("Tools", ResetTool),
 };
 
 // `bindings`: the controls' rows come before the items.
 struct Page { const char* name; std::span<const Item> items; bool bindings{}; };
 constexpr Page pages[]{
-    {"Tools", tool_items},
-    {"Controls", {}, true},
-    {"Cheats & patches", cheat_items},
-    {"Display", setting_items},
+    {"Graphics", graphics_items},
+    {"Display", display_items},
+    {"Controls", control_items, true},
+    {"Extras / Patches", extra_items},
+    {"Saves", save_items},
+    {"Diagnostics", diagnostic_items},
 };
 constexpr int tab_count = int(std::size(pages));
 
@@ -435,6 +444,7 @@ private:
     Act DrawPage(const Layout& L, ImDrawList* list, ImFont* font);
     void DrawControlsPane(const Layout& L, ImDrawList* list, ImFont* font);
     void DrawSettingPane(const Layout& L, ImDrawList* list, ImFont* font, Setting setting);
+    void DrawFpsPane(const Layout& L, ImDrawList* list, ImFont* font);
     void DrawExtraPane(const Layout& L, ImDrawList* list, ImFont* font, const ExtraItem& entry);
     Act DrawToolPane(const Layout& L, ImDrawList* list, ImFont* font, const Tool& tool);
     void BeginList(const char* id, const Layout& L);
@@ -444,6 +454,7 @@ private:
     void ControlRow(int index, ImFont* font);
     void ItemRow(int row, const Item& item, ImFont* font);
     void SettingRow(int row, Setting setting, ImFont* font);
+    void FpsRow(int row, ImFont* font);
     void ExtraRow(int row, const ExtraItem& item, ImFont* font);
     void DrawCard(ImFont* font, const ImRect& bb, float right, float t, const std::string& name, bool disabled = false);
     float DrawPaneTitle(const Layout& L, ImDrawList* list, ImFont* font, const char* title);
@@ -562,8 +573,17 @@ void Screen::StepVibration(bool up) {
     extras_dirty = true;
 }
 
+// The counter belongs to the window's thread: it switches (and saves the choice) as F10 does.
+void ToggleFpsCounter() {
+    SDL_Event event{};
+    event.type = SDL_EVENT_TOGGLE_SIMPLE_FPS;
+    if (!SDL_PushEvent(&event)) Log("Cannot switch the frame rate counter");
+}
+
 void Screen::Adjust(const Item& item, bool right) {
-    if (item.kind == Kind::Setting) {
+    if (item.kind == Kind::FpsCounter) {
+        if (FpsOverlay::Shown() != right) ToggleFpsCounter();
+    } else if (item.kind == Kind::Setting) {
         Step(Setting(item.id), right ? 1 : -1);
     } else if (item.kind == Kind::Extra) {
         const ExtraItem& extra = ExtraOf(item.id);
@@ -573,7 +593,9 @@ void Screen::Adjust(const Item& item, bool right) {
 }
 
 void Screen::Activate(const Item& item) {
-    if (item.kind == Kind::Setting) {
+    if (item.kind == Kind::FpsCounter) {
+        ToggleFpsCounter();
+    } else if (item.kind == Kind::Setting) {
         Step(Setting(item.id), 1);
     } else if (item.kind == Kind::Extra) {
         const ExtraItem& extra = ExtraOf(item.id);
@@ -785,6 +807,7 @@ void Screen::ControlRow(int index, ImFont* font) {
 void Screen::ItemRow(int row, const Item& item, ImFont* font) {
     if (item.kind == Kind::Setting) return SettingRow(row, Setting(item.id), font);
     if (item.kind == Kind::Extra) return ExtraRow(row, ExtraOf(item.id), font);
+    if (item.kind == Kind::FpsCounter) return FpsRow(row, font);
     ImRect bb;
     const float t = BeginRow(row, (kCard + 12.0f) * S, bb);
     if (t >= 0.0f) DrawCard(font, bb, bb.Max.x, t, Tr(tools[item.id].name));
@@ -809,6 +832,24 @@ void Screen::SettingRow(int row, Setting setting, ImFont* font) {
     focus[tab] = row;
     Step(setting, left ? -1 : 1);
     activated = -1;
+}
+
+void Screen::FpsRow(int row, ImFont* font) {
+    const float base = kCard * S;
+    ImRect bb;
+    const float t = BeginRow(row, base + 12.0f * S, bb);
+    if (t < 0.0f) return;
+    auto* draw = GetWindowDrawList();
+    const ImVec2 box_min{bb.Max.x - 214.0f * S, bb.Min.y + 6.0f * S}, box_max{bb.Max.x, bb.Min.y + 6.0f * S + base};
+    DrawCard(font, bb, box_min.x - 22.0f * S, t, Tr("FPS Counter"));
+    draw->AddRectFilled(box_min, box_max, IM_COL32(18, 5, 5, 255), 3.0f * S);
+    draw->AddRect(box_min, box_max, Fade(Theme::GoldBronze, 0.35f + 0.40f * t), 3.0f * S, 0, 1.2f);
+    UI::DrawToggleSelector(draw, box_min, box_max, S, t, FpsOverlay::Shown(), true, font);
+    if (armed && IsMouseClicked(ImGuiMouseButton_Left) && ImRect{box_min, box_max}.Contains(GetIO().MousePos)) {
+        focus[tab] = row;
+        ToggleFpsCounter();
+        activated = -1;
+    }
 }
 
 void Screen::ExtraRow(int row, const ExtraItem& item, ImFont* font) {
@@ -917,6 +958,7 @@ Act Screen::DrawPage(const Layout& L, ImDrawList* list, ImFont* font) {
     if (!item) DrawControlsPane(L, list, font);
     else if (item->kind == Kind::Setting) DrawSettingPane(L, list, font, Setting(item->id));
     else if (item->kind == Kind::Extra) DrawExtraPane(L, list, font, ExtraOf(item->id));
+    else if (item->kind == Kind::FpsCounter) DrawFpsPane(L, list, font);
     else return DrawToolPane(L, list, font, tools[item->id]);
     return Act::None;
 }
@@ -942,6 +984,16 @@ void Screen::DrawSettingPane(const Layout& L, ImDrawList* list, ImFont* font, Se
     const char* reason = Locked(setting);
     WrapText(list, text_font, body, {L.right_x, y}, L.right_w, reason ? Theme::GoldMuted : Theme::TextMuted,
              Tr(reason ? reason : "Settings are applied automatically when you leave the menu, and the game restarts."));
+}
+
+void Screen::DrawFpsPane(const Layout& L, ImDrawList* list, ImFont* font) {
+    const float body = std::max(17.0f, 1.24f * L.cqw);
+    auto* text_font = UI::g_font_body ? UI::g_font_body : font;
+    float y = DrawPaneTitle(L, list, font, Tr("FPS Counter"));
+    y = WrapText(list, text_font, body, {L.right_x, y}, L.right_w, Theme::TextMuted,
+                 Tr("Shows the game's frame rate and frame times in the window's top-left corner."));
+    WrapText(list, text_font, body, {L.right_x, y + body * 0.6f}, L.right_w, Theme::TextMuted,
+             Tr("Shortcuts: F10 shows the frame rate, F11 switches full screen, F8 reloads the controls and Ctrl + Shift + End quits."));
 }
 
 void Screen::DrawExtraPane(const Layout& L, ImDrawList* list, ImFont* font, const ExtraItem& entry) {
@@ -1029,7 +1081,7 @@ void Screen::DrawHeader(const Layout& L, ImDrawList* list, ImFont* font) {
     UI::DrawOmegaSymbol(list, {L.pad_x + omega_r, cy}, omega_r, Theme::GoldBronze, pulse, true);
 
     const float size = std::max(22.0f, 2.0f * L.cqw), x = L.pad_x + omega_r * 2.0f + 1.2f * L.cqw;
-    const auto* title = Tr("Controls and Extras");
+    const auto* title = "ReVulkan";
     const char* names[tab_count];
     for (int i = 0; i < tab_count; ++i) names[i] = Tr(pages[i].name);
     const float base_tab_size = std::max(16.0f, 1.5f * L.cqw);
@@ -1093,6 +1145,8 @@ Act Screen::DrawFooter(const Layout& L, ImDrawList* list, ImFont* font) {
         hints[count++] = {UI::PS4Symbol::Triangle, Tr("Reset to defaults"), Act::Reset};
     } else if (item->kind == Kind::Setting) {
         if (!Locked(Setting(item->id))) hints[count++] = {UI::PS4Symbol::Cross, Tr("Adjust"), Act::Adjust, true};
+    } else if (item->kind == Kind::FpsCounter) {
+        hints[count++] = {UI::PS4Symbol::Cross, Tr("Toggle"), Act::Toggle};
     } else if (item->kind == Kind::Extra) {
         if (ExtraOf(item->id).slider) hints[count++] = {UI::PS4Symbol::Cross, Tr("Adjust"), Act::Adjust, true};
         else hints[count++] = {UI::PS4Symbol::Cross, Tr("Toggle"), Act::Toggle};
