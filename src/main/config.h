@@ -96,7 +96,10 @@ struct Config {
     bool remove_motion_blur = false;
     bool remove_dof_spartan = false;
 };
-Config LoadConfig(const std::filesystem::path& path);
+// What LoadConfig found at the path: nothing (a first boot), a file read to its end (invalid options use their defaults), or
+// something it could not read, which stays as it is.
+enum class ConfigFile { Absent, Loaded, Unreadable };
+Config LoadConfig(const std::filesystem::path& path, ConfigFile* found = nullptr);
 void SaveMenuConfig(const std::filesystem::path& path, const Config& config);
 void SaveExtrasConfig(const std::filesystem::path& path, const Config& config);
 // Sets one option of config.cfg, keeping the rest of the file as it is.

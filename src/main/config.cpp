@@ -41,11 +41,17 @@ bool Choice(std::string_view value, Enum& out, const std::array<std::string_view
 }
 }
 
-Config LoadConfig(const std::filesystem::path& path) {
+Config LoadConfig(const std::filesystem::path& path, ConfigFile* found) {
     Config config;
-    if (!std::filesystem::exists(path)) return config;
-    std::ifstream file(path);
-    if (!file) { Log("Cannot read config.cfg; using defaults"); return config; }
+    ConfigFile unused;
+    ConfigFile& state = found ? *found : unused;
+    std::error_code error;
+    const auto status = std::filesystem::status(path, error);
+    if (status.type() == std::filesystem::file_type::not_found) return state = ConfigFile::Absent, config;
+    state = ConfigFile::Unreadable;
+    std::ifstream file;
+    if (std::filesystem::is_regular_file(status)) file.open(path);
+    if (!file.is_open()) { Log("Cannot read config.cfg; using defaults"); return config; }
     std::set<std::string> seen;
     std::string line;
     unsigned number{};
@@ -144,6 +150,7 @@ Config LoadConfig(const std::filesystem::path& path) {
         if (!valid) Log(std::format("Invalid or unsupported config option: {}={}; using default", key, value));
     }
     if (file.bad()) Log("Error reading config.cfg; unspecified options use defaults");
+    else state = ConfigFile::Loaded;
     return config;
 }
 
