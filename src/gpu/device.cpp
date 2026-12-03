@@ -770,7 +770,23 @@ void Renderer::Impl::LoadDeviceFunctions() {
     use_stage_dev = !integrated;  // a VRAM twin of the staging chunks would be a second copy in the same RAM
     u64 total_heap = 0;
     for (u32 i = 0; i < mem.memoryHeapCount; ++i) total_heap += mem.memoryHeaps[i].size;
-    const u32 local_type = Type(~0u, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    // Video memory is the heap the renderer's own buffers and images go to: the memory types asked of a buffer and an image like
+    // them (nothing is created).
+    const VkBufferCreateInfo buffer_info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, nullptr, 0, 64u << 10,
+                                         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                                             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
+    const VkImageCreateInfo image_info{.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_R8G8B8A8_UNORM,
+                                       .extent = {256, 256, 1}, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT,
+                                       .tiling = VK_IMAGE_TILING_OPTIMAL,
+                                       .usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT};
+    const VkDeviceBufferMemoryRequirements buffer_query{VK_STRUCTURE_TYPE_DEVICE_BUFFER_MEMORY_REQUIREMENTS, nullptr, &buffer_info};
+    const VkDeviceImageMemoryRequirements image_query{VK_STRUCTURE_TYPE_DEVICE_IMAGE_MEMORY_REQUIREMENTS, nullptr, &image_info};
+    VkMemoryRequirements2 buffer_need{VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2}, image_need{VK_STRUCTURE_TYPE_MEMORY_REQUIREMENTS_2};
+    vkGetDeviceBufferMemoryRequirements(dev, &buffer_query, &buffer_need);
+    vkGetDeviceImageMemoryRequirements(dev, &image_query, &image_need);
+    const u32 buffer_bits = buffer_need.memoryRequirements.memoryTypeBits;
+    u32 local_type = Type(buffer_bits & image_need.memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    if (local_type == ~0u) local_type = Type(buffer_bits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);  // images in types of their own
     const u32 vram_heap = local_type != ~0u ? mem.memoryTypes[local_type].heapIndex : 0;
     if (has_budget) budget_heaps = integrated ? (1u << mem.memoryHeapCount) - 1 : 1u << vram_heap;
     // An 8 GB APU reports ~6.8 GiB of heaps (carve-out + shared); 16 GB ones ~10 GiB.
