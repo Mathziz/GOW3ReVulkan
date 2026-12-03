@@ -1890,10 +1890,10 @@ void Renderer::Impl::EvictTextures(u32 age, bool defer_elements, bool vram_only)
 
 void Renderer::Impl::CompactImageBlocks() {
     // Integrated GPUs, or a discrete one at its VRAM budget: otherwise a discrete GPU's idle blocks take no system RAM.
-    if (!uma_single_heap && !uma_budget && !budget_pressure) return;
+    if (!uma_single_heap && !uma_budget && Level() == MemLevel::Room) return;
     // Over the budget, blocks up to half full drain, 64 MB of textures a call: at the freezes the texture blocks held 182 to 259
     // MB free between their textures, none of them empty, so none went back to the driver.
-    const bool over = budget_over;
+    const bool over = Level() == MemLevel::Over;
     const u64 kBudget = (over ? 64ull : 32ull) << 20;  // texture bytes moved per call
     const bool pressed = Pressed();
     const auto idle = [](const ImageBlock& b) { VkDeviceSize n = 0; for (auto& [lo, s] : b.free) n += s; return n; };

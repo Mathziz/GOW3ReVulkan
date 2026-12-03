@@ -1609,7 +1609,7 @@ void Renderer::Submit(std::span<const Segment> chain, const CpuRead& cpu, std::s
                     if (r.EvictTextures(age), r.free_elements[r.evict_binding].size() >= cap / 8) break;
             if (pressed) r.EvictTextures(pressed, false, true);
         }), r.evict_soon = false;
-    if (r.frame % (r.budget_over ? 8 : r.Pressed() ? 32 : 128) == 0) Impl::Stalled(r.stall_evicts, r.stall_evict_ns, [&] { r.CompactImageBlocks(); });
+    if (r.frame % (r.Level() == Impl::MemLevel::Over ? 8 : r.Pressed() ? 32 : 128) == 0) Impl::Stalled(r.stall_evicts, r.stall_evict_ns, [&] { r.CompactImageBlocks(); });
     if (r.regrow) Impl::Stalled(r.stall_evicts, r.stall_evict_ns, [&] { r.Regrow(); });
     if (r.stats.trace) r.BeginTraceProbes();
     // Guest ranges the CPU wrote since the last frame, and the last frame's GPU writes: textures over them are uploaded again.

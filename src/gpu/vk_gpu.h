@@ -175,7 +175,7 @@ public:
     void SetRestage(std::function<void(std::uint64_t lo, std::uint64_t hi)> restage);
     void SetDroppable(std::function<bool(std::uint64_t lo, std::uint64_t hi)> droppable);  // GuestMemory::Droppable (mirror reclaim)
     void SetReadable(std::function<bool(std::uint64_t lo, std::uint64_t hi)> readable);    // GuestMemory::Readable (dropped pages staged again)
-    void ReclaimMirror();  // frame start (GPU thread): idle mirror pages give their memory back when video memory is short
+    void ReclaimMirror();  // frame start (GPU thread): samples the memory budget; idle mirror pages go back when it is short
     void RestageLost();
     // Live linear readback: after each Submit, the bytes of every guest range the GPU wrote (storage images, linear
     // color targets), for the caller to store in guest memory.

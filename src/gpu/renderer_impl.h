@@ -167,18 +167,22 @@ struct Renderer::Impl {
     bool uma_single_heap = false;  // integrated GPU with one DEVICE_LOCAL+HOST_VISIBLE heap
     bool use_stage_dev = true;     // false on integrated GPUs (host and device heaps are the same RAM): stage -> mirror directly
     bool direct_tables = false;    // single-heap UMA: write draw tables directly into host-visible device memory
-    // Heaps PressureAge watches (VK_EXT_memory_budget): all of an integrated GPU's (DeviceType spills between them), the
+    // Heaps SampleBudget watches (VK_EXT_memory_budget): all of an integrated GPU's (DeviceType spills between them), the
     // device-local one of a discrete GPU.
     u32 budget_heaps = 0;
     bool compact_memory = false;   // integrated GPU with <= 8 GiB total Vulkan heap (8 GB of RAM) or discrete with <= 4 GiB VRAM: smaller fixed chunks/reserves
     std::atomic<bool> spilled{false};
     std::atomic<bool> alloc_failed{false};
     std::atomic<bool> alloc_pressure{false};   // an allocation failed since the last Submit start (PressureAge)
-    std::atomic<bool> budget_pressure{false};  // PressureAge saw every watched heap within an eighth of its budget
-    bool budget_over = false;                  // and one past it (the driver pages): textures go after 4 unused frames, not 16
+    // Near: every watched heap is within an eighth of its budget. Over: and one is past it (the driver pages).
+    enum class MemLevel : u8 { Room, Near, Over };
+    std::atomic<MemLevel> mem_level{MemLevel::Room};  // written by SampleBudget (GPU thread), read by recording threads too
+    std::atomic<bool> budget_stale{false};            // a mirror chunk was allocated: the next frame samples again
+    void SampleBudget();  // frame start (GPU thread), before Reclaim
+    MemLevel Level() const { return mem_level.load(std::memory_order_relaxed); }
     u32 PressureAge();  // frames a texture may go unused under memory pressure, 0 without any
     // Under memory pressure the reserves (empty image blocks, prologue scratch) shrink to what is used.
-    bool Pressed() const { return alloc_pressure.load(std::memory_order_relaxed) || budget_pressure.load(std::memory_order_relaxed); }
+    bool Pressed() const { return alloc_pressure.load(std::memory_order_relaxed) || Level() != MemLevel::Room; }
     // The mirror is larger than the driver's maxBufferSize (AMD, RADV): copies between it and an image go through a temp
     // buffer. Mesa 26.0 RADV read zeros from it in buffer-to-image copies past 4 GB (issue #24: green video, black frame);
     // buffer copies and storage buffer descriptors reach the whole mirror.
@@ -435,8 +439,7 @@ struct Renderer::Impl {
             if (const u64 bit = 1ull << (p & 63); !(tex_pages[p >> 6].load(std::memory_order_relaxed) & bit)) tex_pages[p >> 6].fetch_or(bit, std::memory_order_relaxed);
     }
     void RestagePage(u64 i);  // stages mirror page i again from guest memory (its readable 4 KB pages)
-    u32 reclaim_level = 0, reclaim_logged = 0;      // 0 room, 1 within an eighth of the budget, 2 over it (looked up every 4 frames)
-    bool reclaim_urgent = false;                    // a chunk was allocated (bind_lock): the next Reclaim looks the budget up
+    u32 reclaim_logged = 0;
     u64 reclaim_cursor = 0, reclaimed_pages = 0, reclaimed_texture_pages = 0, returned_bytes = 0;
     std::vector<u8> sparse;  // Reclaim: chunks at most a quarter full (their pages go 4 frames after their last use)
     u64 unpin_cursor = 0;    // Reclaim: the pinned words looked at next (64 a frame)

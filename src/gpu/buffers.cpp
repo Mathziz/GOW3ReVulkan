@@ -49,29 +49,36 @@ u32 Renderer::Impl::DeviceType(u32 bits, VkDeviceSize size, bool texture) {
     return best;
 }
 
-// Frames a texture may go unused before an early eviction (0: no memory pressure): 4 after an allocation failed, 16 while
-// every watched heap (budget_heaps) is within an eighth of its budget (DeviceType's margin), 4 over it (looked up every 4
-// frames: a scene change brings its textures in within a second).
+// The watched heaps' budgets (budget_heaps), every 4 frames and at the frame after a new mirror chunk: a scene change brings
+// its area in within a second (the mirror went from 704 to 896 MB loading HDS350 and the GPU stopped at 1816 of 1658 MB),
+// faster than every 16 frames. Texture eviction, block compaction and the mirror reclaim share the level.
+void Renderer::Impl::SampleBudget() {
+    const bool stale = budget_stale.exchange(false, std::memory_order_relaxed);
+    if (!budget_heaps || (frame % 4 != 0 && !stale)) return;
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+    VkPhysicalDeviceMemoryProperties2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, &budget};
+    vkGetPhysicalDeviceMemoryProperties2(pd, &query);
+    bool pressed = true, over = false;
+    for (u32 h = 0; h < mem.memoryHeapCount; ++h) {
+        if (!(budget_heaps >> h & 1)) continue;
+        if (budget.heapUsage[h] + mem.memoryHeaps[h].size / 8 <= budget.heapBudget[h]) pressed = false;  // DeviceType's margin
+        if (budget.heapUsage[h] > budget.heapBudget[h]) over = true;
+    }
+    const MemLevel level = !pressed ? MemLevel::Room : over ? MemLevel::Over : MemLevel::Near;
+    // On entering pressure, the empty blocks FreeImage kept as reserve go back too.
+    if (mem_level.exchange(level, std::memory_order_relaxed) == MemLevel::Room && level != MemLevel::Room) ReclaimEmptyImageBlocks();
+}
+
+// Frames a texture may go unused before an early eviction (0: no memory pressure): 4 after an allocation failed or over the
+// heap budget, 16 near it (every 4th frame).
 u32 Renderer::Impl::PressureAge() {
     u32 age = alloc_pressure.exchange(false, std::memory_order_relaxed) ? 4 : 0;
-    if (budget_heaps && frame % 4 == 0) {
-        VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
-        VkPhysicalDeviceMemoryProperties2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, &budget};
-        vkGetPhysicalDeviceMemoryProperties2(pd, &query);
-        bool pressed = true, over = false;
-        for (u32 h = 0; h < mem.memoryHeapCount; ++h) {
-            if (budget_heaps >> h & 1 && budget.heapUsage[h] + mem.memoryHeaps[h].size / 8 <= budget.heapBudget[h]) pressed = false;
-            if (budget_heaps >> h & 1 && budget.heapUsage[h] > budget.heapBudget[h]) over = true;
-        }
-        budget_over = over;
-        // On entering pressure, the empty blocks FreeImage kept as reserve go back too.
-        if (!budget_pressure.exchange(pressed, std::memory_order_relaxed) && pressed) ReclaimEmptyImageBlocks();
-    }
-    if (!age && budget_pressure && frame % 4 == 0) age = budget_over ? 4 : 16;
+    const MemLevel level = Level();
+    if (!age && level != MemLevel::Room && frame % 4 == 0) age = level == MemLevel::Over ? 4 : 16;
     static bool logged = false;  // the Submit thread's alone
     if (age && !logged)
         logged = true, Gow3::Log(std::format("Renderer: memory pressure ({}): textures unused for {} frames are evicted early",
-                                             budget_over ? "over the heap budget" : age == 4 ? "an allocation failed" : "heap budget", age));
+                                             level == MemLevel::Over ? "over the heap budget" : age == 4 ? "an allocation failed" : "heap budget", age));
     return age;
 }
 
@@ -455,7 +462,7 @@ bool Renderer::Impl::BindPages(u64 lo, u64 hi, std::vector<Span>* missing) {
             u32 chunk = ~0u;
             u64 offset = 0;
             if (free_count[cls] && TakeSlot(cls, chunk, offset)) {
-            } else if (reclaim_level && free_count[cls ^ 1] && TakeSlot(cls ^ 1, chunk, offset)) {  // near the budget: before a new chunk
+            } else if (page_used && Level() != MemLevel::Room && free_count[cls ^ 1] && TakeSlot(cls ^ 1, chunk, offset)) {  // near the budget: before a new chunk
             } else if (fill[cls] == ~0u || fill_used[cls] + page > fill_cap[cls]) {
                 u64 size = chunk_size;
                 // After a refusal the pages left in this range would need the same chunk: none is asked for again.
@@ -463,7 +470,7 @@ bool Renderer::Impl::BindPages(u64 lo, u64 hi, std::vector<Span>* missing) {
                     fill[cls] = u32(chunks.size()), fill_used[cls] = 0, fill_cap[cls] = size;
                     chunks.push_back(m), chunk_live.push_back(0), chunk_bytes.push_back(size), chunk_class.push_back(u8(cls)), mirror_chunks += size;
                     chunk_free.emplace_back();
-                    reclaim_urgent = true;  // the next frame's Reclaim looks at the budget at once
+                    budget_stale.store(true, std::memory_order_relaxed);  // the next frame looks at the budget at once
                 } else if (free_count[cls ^ 1] && TakeSlot(cls ^ 1, chunk, offset)) {
                 } else {
                     all = false;
@@ -505,7 +512,7 @@ void Renderer::Impl::RestagePage(u64 i) {
 }
 
 // Mirror pages unused for a while give their memory back while video memory is near (within an eighth of a heap) or over its
-// budget (see page_used), read every 4 frames and the frame after a new chunk. Near it, other pages go after 240 idle frames
+// budget (see page_used and SampleBudget). Near it, other pages go after 240 idle frames
 // and texture sources (class 1) 16 after their upload, at most 1024 pages a frame; over it, after 8 and 4, at most 4096.
 // Pages of a chunk a quarter full or less, and pages draws read in a texture chunk, go after 4. GPU writes (their bytes are
 // only in the mirror) stay pinned for good; pages offered every frame or waiting for their copy are looked at again later.
@@ -518,24 +525,14 @@ void Renderer::Impl::Reclaim() {
     for (size_t k = 0; k < dying_chunks.size();)  // every frame that could reach an emptied chunk has retired
         if (frame - dying_chunks[k].first >= 4) vkFreeMemory(dev, dying_chunks[k].second, nullptr), dying_chunks[k] = dying_chunks.back(), dying_chunks.pop_back();
         else ++k;
-    // The budget every 4 frames, and at the frame after a new chunk: a scene change brings its area in within a second (the
-    // mirror went from 704 to 896 MB loading HDS350 and the GPU stopped at 1816 of 1658 MB), faster than every 16 frames.
-    if (frame % 4 == 0 || std::exchange(reclaim_urgent, false)) {
-        VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
-        VkPhysicalDeviceMemoryProperties2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, &budget};
-        vkGetPhysicalDeviceMemoryProperties2(pd, &query);
-        reclaim_level = 0;
-        for (u32 h = 0; h < mem.memoryHeapCount; ++h)
-            if (budget_heaps >> h & 1)
-                reclaim_level = std::max(reclaim_level, budget.heapUsage[h] > budget.heapBudget[h] ? 2u
-                                                        : budget.heapUsage[h] + mem.memoryHeaps[h].size / 8 > budget.heapBudget[h] ? 1u : 0u);
-    }
-    if (!reclaim_level || chunks.empty()) return;
+    const MemLevel level = Level();
+    if (level == MemLevel::Room || chunks.empty()) return;
+    const bool over = level == MemLevel::Over;
     // Over the budget, every page the last 8 frames did not read goes (the frames in flight read none of them), up to 256 MB
     // a frame; near it, the pages unused for 4 seconds (the area a scene change left behind) and texture sources, read only
     // by their upload, 16 frames after it. 120 and 900 frames, 16 MB a frame, kept the old area while the new one came in.
-    const u32 idle[2]{reclaim_level == 2 ? 8u : 240u, reclaim_level == 2 ? 4u : 16u};
-    const size_t cap = reclaim_level == 2 ? 4096 : 1024;
+    const u32 idle[2]{over ? 8u : 240u, over ? 4u : 16u};
+    const size_t cap = over ? 4096 : 1024;
     // Pages that keep a chunk from emptying go 4 frames after their last use (every frame that read them has retired): those
     // of a chunk at most a quarter full (BindPages fills the fullest first, so it drains), and pages draws read in a texture
     // chunk (a texture source shares its 64 KB with buffers: bound again, it goes to a buffer chunk). Taking only the pages
@@ -616,7 +613,7 @@ void Renderer::Impl::Reclaim() {
         Gow3::Log(std::format("Renderer: video memory {} its budget: {} guest mirror pages dropped so far ({} texture sources), {} staged again, {} MB "
                               "given back to the driver; mirror {} MB, {} MB of it texture sources; {} MB and {} MB in use ({} MB written by the GPU), {} of {} "
                               "chunks a quarter full or less",
-                              reclaim_level == 2 ? "over" : "near", reclaimed_pages, reclaimed_texture_pages, restaged_pages.load(std::memory_order_relaxed),
+                              over ? "over" : "near", reclaimed_pages, reclaimed_texture_pages, restaged_pages.load(std::memory_order_relaxed),
                               returned_bytes >> 20, mirror_chunks.load() >> 20, texture_bytes >> 20, live[0] * page >> 20, live[1] * page >> 20,
                               pins * page >> 20, quarter, held));
     }
@@ -635,7 +632,7 @@ bool Renderer::Impl::TakeSlot(u32 cls, u32& chunk, u64& offset) {
     return true;
 }
 
-void Renderer::ReclaimMirror() { d->Reclaim(); }
+void Renderer::ReclaimMirror() { d->SampleBudget(), d->Reclaim(); }
 void Renderer::SetDroppable(std::function<bool(std::uint64_t lo, std::uint64_t hi)> droppable) { d->droppable = std::move(droppable); }
 void Renderer::SetReadable(std::function<bool(std::uint64_t lo, std::uint64_t hi)> readable) { d->readable = std::move(readable); }
 
@@ -1048,7 +1045,7 @@ void Renderer::Impl::NoteFrameBuffers() {
 }
 
 void Renderer::Impl::TrimFrameBuffers() {
-    const u32 limit = alloc_pressure.load(std::memory_order_relaxed) ? 0u : budget_pressure ? 4u : 32u;
+    const u32 limit = alloc_pressure.load(std::memory_order_relaxed) ? 0u : Level() != MemLevel::Room ? 4u : 32u;
     if ((frame_temp.size() > 1 || (frame_temp.size() == 1 && frame_temp[0].size > temp_chunk_size)) && temp_quiet >= limit) {
         const size_t keep = !frame_temp.empty() && frame_temp[0].size <= temp_chunk_size ? 1 : 0;
         while (frame_temp.size() > keep) FreeBuffer(frame_temp.back()), frame_temp.pop_back();
